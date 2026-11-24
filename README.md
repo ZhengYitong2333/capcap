@@ -33,7 +33,7 @@
     <td width="50%"><img src="images/beautify.png" alt="为截图调整背景、圆角、阴影和留白"></td>
   </tr>
   <tr>
-    <td><b>长截图</b><br>一张图保留上下文，拼接完成后还能继续标注。</td>
+    <td><b>长截图</b><br>自动或手动滚动时实时预览拼接，完成后还能继续标注。</td>
     <td><b>美化</b><br>调整画面四周的留白，让截图适合直接放进文档。</td>
   </tr>
 </table>
@@ -68,6 +68,6 @@ bash scripts/rebuild-and-open.sh
 
 ## 项目与致谢
 
-本仓库在上游 capcap 的基础上维护，感谢原作者、Linux.do 社区和 PermissionFlow 的贡献。应用采用 AppKit 和 Swift Package Manager 构建。[上游项目](https://github.com/realskyrin/capcap) · [MIT 许可证](LICENSE) · [PermissionFlow 许可证](ThirdParty/PermissionFlow/LICENSE)
+本仓库在上游 capcap 的基础上维护，感谢原作者、Linux.do 社区和 PermissionFlow 的贡献。应用采用 AppKit 和 Swift Package Manager 构建。[上游项目](https://github.com/realskyrin/capcap) · [MIT 许可证](LICENSE) · [PermissionFlow 许可证](ThirdParty/PermissionFlow/LICENSE) · [ScrollSnap 来源与许可证](ThirdParty/ScrollSnap/README.md)
 
 上游多语言指南： [English](README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [Tiếng Việt](README.vi.md)
