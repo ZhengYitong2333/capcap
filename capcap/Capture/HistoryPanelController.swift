@@ -1517,6 +1517,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
     private var selectedEntryIDs: [String] = []
     private var lastSelectionAnchorID: String?
     private var reloadGeneration = 0
+    private var copySession = UUID()
     private var isActive = false
     private var isReloading = false
     private var hasLoadedEntries = false
@@ -1861,6 +1862,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
 
     func setActive(_ active: Bool) {
         guard isActive != active else { return }
+        copySession = UUID()
         if active, filterState.prepareForOpening(source: self) {
             selectedFilter = filterState.selectedFilter
             shouldRevealSelectedFilter = true
@@ -1912,6 +1914,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
 
     func selectFilter(_ filter: HistoryPanelFilter, reveal: Bool = true, publish: Bool = true) {
         guard filter != selectedFilter else { return }
+        copySession = UUID()
         // Keep the strip stationary under the pointer when switching by hover.
         shouldRevealSelectedFilter = reveal
         clearKeyboardNavigation()
@@ -2584,9 +2587,10 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
 
         let tileID = entryID(tile.entry)
         if case .files = tile.entry.kind {
-            HistoryPanelEntryActions.copyFiles(dragEntries(for: tile), feedback: ToastWindow.Context(view: self)) { [weak self, weak tile] success in
+            let session = copySession
+            HistoryPanelEntryActions.copyFiles(dragEntries(for: tile), feedback: ToastWindow.Context(view: self)) { [weak self, weak tile] outcome in
                 tile?.refreshFileAvailability()
-                if success { self?.onRequestDismiss?() }
+                if outcome == .copied, self?.copySession == session { self?.onRequestDismiss?() }
             }
             return
         }
@@ -2594,14 +2598,20 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
             if case .image = tile.entry.kind,
                HistoryPanelEntryActions.copyImages(selectedImageEntries(), feedback: ToastWindow.Context(view: self)) {
                 onRequestDismiss?()
-            } else if HistoryPanelEntryActions.copy(tile.entry, feedback: ToastWindow.Context(view: self)) {
-                onRequestDismiss?()
+            } else {
+                copyEntry(tile.entry)
             }
             return
         }
 
-        if HistoryPanelEntryActions.copy(tile.entry, feedback: ToastWindow.Context(view: self)) {
-            onRequestDismiss?()
+        copyEntry(tile.entry)
+    }
+
+    private func copyEntry(_ entry: HistoryEntry) {
+        let session = copySession
+        HistoryPanelEntryActions.copy(entry, feedback: ToastWindow.Context(view: self)) { [weak self] outcome in
+            guard outcome == .copied, self?.copySession == session else { return }
+            self?.onRequestDismiss?()
         }
     }
 
@@ -5477,8 +5487,13 @@ private final class HistoryPanelTileView: NSView, NSDraggingSource {
         }
         if let onPrimaryClick {
             onPrimaryClick(self, event)
-        } else if HistoryPanelEntryActions.copy(entry, feedback: ToastWindow.Context(view: self)) {
-            onRequestDismiss?()
+        } else {
+            let originalWindow = window
+            HistoryPanelEntryActions.copy(entry, feedback: ToastWindow.Context(view: self)) { [weak self] outcome in
+                guard outcome == .copied, let self, self.window === originalWindow,
+                      self.window?.isVisible == true else { return }
+                self.onRequestDismiss?()
+            }
         }
     }
 
@@ -6661,8 +6676,12 @@ private final class HistoryPreviewWindowController: NSWindowController, NSWindow
 
     @objc private func copyCurrent() {
         if copyRecognizedSelection() { return }
-        guard HistoryPanelEntryActions.copy(currentEntry, feedback: ToastWindow.Context(view: window?.contentView)) else { return }
-        close()
+        let generation = loadGeneration
+        HistoryPanelEntryActions.copy(currentEntry, feedback: ToastWindow.Context(view: window?.contentView)) { [weak self] outcome in
+            guard outcome == .copied, let self, self.loadGeneration == generation,
+                  self.window?.isVisible == true else { return }
+            self.close()
+        }
     }
 
     @objc private func uploadCurrent() {
@@ -6692,17 +6711,17 @@ private final class HistoryPreviewWindowController: NSWindowController, NSWindow
 }
 
 private enum HistoryPanelEntryActions {
-    static func copyFiles(_ entries: [HistoryEntry], feedback: ToastWindow.Context, completion: @escaping (Bool) -> Void) {
-        let changeCount = NSPasteboard.general.changeCount
+    static func copyFiles(_ entries: [HistoryEntry], feedback: ToastWindow.Context, completion: @escaping (HistoryClipboardCopyCoordinator.Outcome) -> Void) {
+        let attempt = HistoryClipboardCopyCoordinator.shared.begin()
         HistoryFileReferences.resolveTransfer(entries) { urls in
             // A later user copy always wins over an outstanding source check.
-            guard NSPasteboard.general.changeCount == changeCount else {
-                completion(false)
+            guard HistoryClipboardCopyCoordinator.shared.isCurrent(attempt) else {
+                completion(.superseded)
                 return
             }
             guard let urls else {
                 feedback.show(L10n.historyPanelSourceUnavailableHint, duration: 4)
-                completion(false)
+                completion(.failed)
                 return
             }
             let success = ClipboardManager.copyHistoryFilesToClipboard(urls)
@@ -6713,38 +6732,44 @@ private enum HistoryPanelEntryActions {
                 entries.forEach { HistoryManager.shared.promoteCopiedEntryIfNeeded($0) }
             }
             if !success { feedback.show(L10n.historyCopyFailed, duration: 4) }
-            completion(success)
+            completion(success ? .copied : .failed)
         }
     }
 
-    static func copy(_ entry: HistoryEntry, feedback: ToastWindow.Context) -> Bool {
+    static func copy(_ entry: HistoryEntry, feedback: ToastWindow.Context,
+                     completion: @escaping (HistoryClipboardCopyCoordinator.Outcome) -> Void) {
         switch entry.kind {
         case .image:
-            guard let image = NSImage(contentsOf: entry.fileURL) else { feedback.show(L10n.historyCopyFailed, duration: 4); return false }
-            ClipboardManager.copyToClipboard(image: image)
-            if Defaults.showCopyToast {
-                feedback.show(L10n.copiedToClipboard)
+            HistoryClipboardCopyCoordinator.shared.copyImage(at: entry.fileURL) { outcome in
+                if outcome == .copied {
+                    if Defaults.showCopyToast { feedback.show(L10n.copiedToClipboard) }
+                    HistoryManager.shared.promoteCopiedEntryIfNeeded(entry)
+                } else if outcome == .failed {
+                    feedback.show(L10n.historyCopyFailed, duration: 4)
+                }
+                completion(outcome)
             }
-            return recordSuccessfulCopy(of: entry)
-        case .video:
-            guard ClipboardManager.copyHistoryFilesToClipboard([entry.fileURL]) else { feedback.show(L10n.historyCopyFailed, duration: 4); return false }
-            if Defaults.showCopyToast {
-                feedback.show(L10n.copiedToClipboard)
-            }
-            return recordSuccessfulCopy(of: entry)
-        case .color(let hex):
-            ClipboardManager.copyColorToClipboard(hex: hex)
-            if Defaults.showCopyToast { feedback.show(L10n.colorCopied(hex.uppercased())) }
-            return recordSuccessfulCopy(of: entry)
-        case .text(let text):
-            ClipboardManager.copyHistoryTextToClipboard(text.value)
-            if Defaults.showCopyToast {
-                feedback.show(L10n.copiedToClipboard)
-            }
-            return recordSuccessfulCopy(of: entry)
         case .files:
-            copyFiles([entry], feedback: feedback) { _ in }
-            return false
+            copyFiles([entry], feedback: feedback, completion: completion)
+        case .video, .color, .text:
+            HistoryClipboardCopyCoordinator.shared.begin()
+            switch entry.kind {
+            case .video:
+                guard ClipboardManager.copyHistoryFilesToClipboard([entry.fileURL]) else {
+                    feedback.show(L10n.historyCopyFailed, duration: 4)
+                    completion(.failed)
+                    return
+                }
+            case .color(let hex): ClipboardManager.copyColorToClipboard(hex: hex)
+            case .text(let text): ClipboardManager.copyHistoryTextToClipboard(text.value)
+            default: break
+            }
+            if Defaults.showCopyToast {
+                if case .color(let hex) = entry.kind { feedback.show(L10n.colorCopied(hex.uppercased())) }
+                else { feedback.show(L10n.copiedToClipboard) }
+            }
+            HistoryManager.shared.promoteCopiedEntryIfNeeded(entry)
+            completion(.copied)
         }
     }
 
@@ -6754,6 +6779,7 @@ private enum HistoryPanelEntryActions {
     }
 
     private static func copyCloudURL(_ cloudURL: URL, asMarkdown: Bool, feedback: ToastWindow.Context) -> Bool {
+        HistoryClipboardCopyCoordinator.shared.begin()
         let copyText = asMarkdown
             ? "![](\(cloudURL.absoluteString))"
             : cloudURL.absoluteString
@@ -6763,6 +6789,7 @@ private enum HistoryPanelEntryActions {
     }
 
     static func copyImages(_ entries: [HistoryEntry], feedback: ToastWindow.Context) -> Bool {
+        HistoryClipboardCopyCoordinator.shared.begin()
         let imageURLs = entries.compactMap { entry -> URL? in
             guard case .image = entry.kind else { return nil }
             return entry.fileURL
@@ -6775,10 +6802,7 @@ private enum HistoryPanelEntryActions {
         return true
     }
 
-    private static func recordSuccessfulCopy(of entry: HistoryEntry) -> Bool {
-        HistoryManager.shared.promoteCopiedEntryIfNeeded(entry)
-        return true
-    }
+
 }
 
 private extension NSColor {
