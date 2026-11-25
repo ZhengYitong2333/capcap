@@ -126,6 +126,9 @@ final class HistoryManager {
     static let shared = HistoryManager()
 
     private let queue = DispatchQueue(label: "capcap.history", qos: .utility)
+    private let queueKey = DispatchSpecificKey<Bool>()
+    private var cachedPanelEntries: [HistoryEntry]?
+    private let recordingDirectoryOverride: [URL]?
     private let directoryURL: URL
     private let copiedEntryPromotionsURL: URL
     private let entriesCacheLock = NSLock()
@@ -134,17 +137,27 @@ final class HistoryManager {
     private var copiedEntryPromotions: [String: Date]
     private var fileReferenceGeneration = 0
 
-    private init() {
+    private convenience init() {
         let fm = FileManager.default
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         let historyDirectoryURL = base.appendingPathComponent("capcap/History", isDirectory: true)
+        self.init(directoryURL: historyDirectoryURL, observesPreferences: true, recordingDirectories: nil)
+    }
+
+    // An explicit storage scope also lets regression tests avoid user history.
+    init(directoryURL historyDirectoryURL: URL, observesPreferences: Bool, recordingDirectories: [URL]?) {
+        let fm = FileManager.default
         directoryURL = historyDirectoryURL
+        recordingDirectoryOverride = recordingDirectories
         copiedEntryPromotionsURL = historyDirectoryURL.appendingPathComponent(
             ".copied-entry-promotions.plist"
         )
         copiedEntryPromotions = Self.loadCopiedEntryPromotions(from: copiedEntryPromotionsURL)
         try? fm.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+
+        queue.setSpecific(key: queueKey, value: true)
+        guard observesPreferences else { return }
 
         NotificationCenter.default.addObserver(
             self,
@@ -415,39 +428,40 @@ final class HistoryManager {
     }
 
     func panelEntries() -> [HistoryEntry] {
+        if DispatchQueue.getSpecific(key: queueKey) == true { return panelEntriesOnQueue() }
+        return queue.sync { panelEntriesOnQueue() }
+    }
+
+    private func panelEntriesOnQueue() -> [HistoryEntry] {
+        if let cachedPanelEntries { return cachedPanelEntries }
         let entries = entries()
-        let promotedAtByPath = copiedEntryPromotionSnapshot(validFor: entries)
-        return HistoryCopyPromotionPolicy.orderedEntries(
-            entries,
-            promotedAtByPath: promotedAtByPath
-        )
+        let promotions = copiedEntryPromotionSnapshot(validFor: entries)
+        let snapshot = HistoryCopyPromotionPolicy.orderedEntries(entries, promotedAtByPath: promotions)
+        cachedPanelEntries = snapshot
+        return snapshot
     }
 
     func promoteCopiedEntryIfNeeded(_ entry: HistoryEntry) {
-        let entries = entries()
-        let promotedAtByPath = copiedEntryPromotionSnapshot(validFor: entries)
-        let orderedEntries = HistoryCopyPromotionPolicy.orderedEntries(
-            entries,
-            promotedAtByPath: promotedAtByPath
-        )
-        guard let promotedAt = HistoryCopyPromotionPolicy.promotionDate(
-            afterCopying: entry,
-            in: orderedEntries,
-            promotedAtByPath: promotedAtByPath
-        ) else {
-            return
-        }
+        promoteCopiedEntriesIfNeeded([entry])
+    }
 
-        entriesCacheLock.lock()
-        copiedEntryPromotions[HistoryCopyPromotionPolicy.key(for: entry)] = promotedAt
-        let promotionsSnapshot = copiedEntryPromotions
-        entriesCacheLock.unlock()
-
+    func promoteCopiedEntriesIfNeeded(_ entries: [HistoryEntry]) {
+        guard !entries.isEmpty else { return }
         queue.async { [weak self] in
-            self?.persistCopiedEntryPromotions(promotionsSnapshot)
-        }
-        DispatchQueue.main.async {
-            NotificationCenter.default.post(name: .historyDidUpdate, object: nil)
+            guard let self else { return }
+            let ordered = self.panelEntriesOnQueue()
+            let result = HistoryCopyPromotionPolicy.promoting(
+                entries, in: ordered, promotedAtByPath: self.copiedEntryPromotions
+            )
+            guard result.changed else { return }
+            self.entriesCacheLock.lock()
+            self.copiedEntryPromotions = result.promotions
+            self.entriesCacheLock.unlock()
+            self.cachedPanelEntries = result.orderedEntries
+            self.persistCopiedEntryPromotions(result.promotions)
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .historyDidUpdate, object: nil)
+            }
         }
     }
 
@@ -546,6 +560,7 @@ final class HistoryManager {
     }
 
     private func recordingDirectoriesToScan() -> [URL] {
+        if let recordingDirectoryOverride { return recordingDirectoryOverride }
         var directories: [URL] = []
         var seen = Set<String>()
         for directory in [Defaults.recordingSaveDirectory, Defaults.defaultRecordingSaveDirectory,
@@ -688,6 +703,7 @@ final class HistoryManager {
     }
 
     private func invalidateEntriesCache() {
+        cachedPanelEntries = nil
         entriesCacheLock.lock()
         cachedEntries = nil
         cachedEntryCount = nil
@@ -708,9 +724,7 @@ final class HistoryManager {
         entriesCacheLock.unlock()
 
         if let promotionsToPersist {
-            queue.async { [weak self] in
-                self?.persistCopiedEntryPromotions(promotionsToPersist)
-            }
+            persistCopiedEntryPromotions(promotionsToPersist)
         }
         return snapshot
     }

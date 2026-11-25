@@ -1516,7 +1516,6 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
     private var isAppendingPage = false
     private var selectedEntryIDs: [String] = []
     private var lastSelectionAnchorID: String?
-    private var reloadGeneration = 0
     private var copySession = UUID()
     private var isActive = false
     private var isReloading = false
@@ -1884,8 +1883,6 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
             endSearchMode(animated: false)
             if isReloading {
                 needsEntriesReload = true
-                isReloading = false
-                reloadGeneration += 1
             }
             hoverSyncWorkItem?.cancel()
             hoverSyncWorkItem = nil
@@ -2458,8 +2455,10 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
             needsEntriesReload = true
             return
         }
-        reloadGeneration += 1
-        let generation = reloadGeneration
+        guard !isReloading else {
+            needsEntriesReload = true
+            return
+        }
         needsEntriesReload = false
         isReloading = true
         let entriesProvider = self.entriesProvider
@@ -2467,8 +2466,16 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
             let allEntries = entriesProvider()
             let availableFilters = Self.availableFilters(for: allEntries)
             DispatchQueue.main.async {
-                guard let self, self.reloadGeneration == generation, self.isActive else { return }
+                guard let self else { return }
                 self.isReloading = false
+                guard self.isActive else {
+                    self.needsEntriesReload = true
+                    return
+                }
+                if self.needsEntriesReload {
+                    self.reloadEntries()
+                    return
+                }
                 self.hasLoadedEntries = true
                 self.allEntries = allEntries
                 self.availableFilters = availableFilters
@@ -6729,7 +6736,7 @@ private enum HistoryPanelEntryActions {
                 if Defaults.showCopyToast {
                     feedback.show(L10n.copiedToClipboard)
                 }
-                entries.forEach { HistoryManager.shared.promoteCopiedEntryIfNeeded($0) }
+                HistoryManager.shared.promoteCopiedEntriesIfNeeded(entries)
             }
             if !success { feedback.show(L10n.historyCopyFailed, duration: 4) }
             completion(success ? .copied : .failed)
