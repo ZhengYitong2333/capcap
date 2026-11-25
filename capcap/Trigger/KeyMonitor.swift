@@ -17,6 +17,7 @@ class KeyMonitor {
     private var localMonitor: Any?
     private let canCopyOnCommandTap: () -> Bool
     private let onCommandTap: () -> Void
+    private let isMouseButtonDown: () -> Bool
     private var pendingCopyTap = false
     private var eventTap: CFMachPort?
     private var eventTapSource: CFRunLoopSource?
@@ -37,12 +38,15 @@ class KeyMonitor {
     init(onTrigger: @escaping (CaptureTriggerContext) -> Void,
          onCountdownTrigger: @escaping () -> Void,
          canCopyOnCommandTap: @escaping () -> Bool,
-         onCommandTap: @escaping () -> Void) {
+         onCommandTap: @escaping () -> Void,
+         isMouseButtonDown: @escaping () -> Bool = { NSEvent.pressedMouseButtons != 0 },
+         monitorEvents: Bool = true) {
+        self.isMouseButtonDown = isMouseButtonDown
         self.canCopyOnCommandTap = canCopyOnCommandTap
         self.onCommandTap = onCommandTap
         self.onTrigger = onTrigger
         self.onCountdownTrigger = onCountdownTrigger
-        startMonitoring()
+        if monitorEvents { startMonitoring() }
     }
 
     deinit {
@@ -52,7 +56,8 @@ class KeyMonitor {
     private func startMonitoring() {
         guard !startEventTapMonitoring() else { return }
 
-        let events: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let events: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+                                             .scrollWheel, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
         let observe: (NSEvent) -> Void = { [weak self] event in
             if event.type == .flagsChanged {
                 self?.handleFlagsChanged(event)
@@ -105,7 +110,8 @@ class KeyMonitor {
 
     @discardableResult
     private func startEventTapMonitoring() -> Bool {
-        let types: [CGEventType] = [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let types: [CGEventType] = [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+                                    .scrollWheel, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
         let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
 
         guard let tap = CGEvent.tapCreate(
@@ -139,7 +145,8 @@ class KeyMonitor {
             if let eventTap {
                 CGEvent.tapEnable(tap: eventTap, enable: true)
             }
-        case .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown:
+        case .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+             .scrollWheel, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             interruptGesture()
         case .flagsChanged:
             let flags = event.flags
@@ -168,7 +175,7 @@ class KeyMonitor {
         let plain = !sample.optionIsDown && !sample.hasDisruptiveModifiers
         if !plain { pendingCopyTap = false }
         if began && plain && canCopyOnCommandTap() {
-            pendingCopyTap = true
+            pendingCopyTap = !isMouseButtonDown()
             commandIsDown = true
             lastCommandPressTime = 0
             return
