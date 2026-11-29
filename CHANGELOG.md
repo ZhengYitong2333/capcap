@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.7.26] - 2026-11-29
+## [1.7.27] - 2026-11-29
 
 ### Fixed
 - Keep the top history strip available when an AirPlay or other mirrored desktop reports no camera notch

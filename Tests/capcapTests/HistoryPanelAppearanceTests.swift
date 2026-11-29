@@ -36,7 +36,8 @@ final class HistoryPanelAppearanceTests: XCTestCase {
         XCTAssertEqual(AppSurfaceAppearance.colors[0].alphaComponent, 1)
     }
 
-    func testTransparencyChangesAlphaWithoutChangingBackgroundColor() throws {
+    func testRenderedGradientRespectsSystemTransparencyAndPreservesBackgroundColor() throws {
+        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         Defaults.historyPanelTransparencyPercent = 0
         let opaque = AppSurfaceAppearance.colors
         Defaults.historyPanelTransparencyPercent = 60
@@ -47,13 +48,13 @@ final class HistoryPanelAppearanceTests: XCTestCase {
         for (before, after) in zip(opaque, rendered) {
             let original = try XCTUnwrap(before.usingColorSpace(.sRGB))
             let transparent = try XCTUnwrap(NSColor(cgColor: after)?.usingColorSpace(.sRGB))
-            XCTAssertEqual(transparent.alphaComponent, 0.4, accuracy: 0.001)
+            XCTAssertEqual(transparent.alphaComponent, reduceTransparency ? 1 : 0.4, accuracy: 0.001)
             XCTAssertEqual(transparent.redComponent, original.redComponent, accuracy: 0.001)
             XCTAssertEqual(transparent.greenComponent, original.greenComponent, accuracy: 0.001)
             XCTAssertEqual(transparent.blueComponent, original.blueComponent, accuracy: 0.001)
         }
         Defaults.historyPanelTransparencyPercent = 100
-        XCTAssertEqual(AppSurfaceAppearance.colors[0].alphaComponent, 0)
+        XCTAssertEqual(AppSurfaceAppearance.colors[0].alphaComponent, reduceTransparency ? 1 : 0)
     }
 
     func testOutOfRangeValuesAreClampedAndUnchangedValuesDoNotNotify() {
