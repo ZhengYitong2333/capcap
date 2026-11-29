@@ -6,10 +6,19 @@ enum DisplayCapabilities {
     }
 
     private static func screenSupportsHistoryPanelNotch(_ screen: NSScreen) -> Bool {
-        guard screen.safeAreaInsets.top > 0 else { return false }
+        let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        return supportsHistoryPanelNotch(
+            isMirrored: displayID.map { CGDisplayIsInMirrorSet($0.uint32Value) != 0 } ?? false,
+            safeAreaTop: screen.safeAreaInsets.top,
+            leftArea: screen.auxiliaryTopLeftArea,
+            rightArea: screen.auxiliaryTopRightArea
+        )
+    }
 
-        let leftArea = screen.auxiliaryTopLeftArea ?? .zero
-        let rightArea = screen.auxiliaryTopRightArea ?? .zero
-        return !leftArea.isEmpty && !rightArea.isEmpty
+    static func supportsHistoryPanelNotch(isMirrored: Bool, safeAreaTop: CGFloat,
+                                          leftArea: NSRect?, rightArea: NSRect?) -> Bool {
+        // AirPlay can expose only the mirror master, with no camera housing.
+        // The history controller draws its regular external-display strip there.
+        isMirrored || (safeAreaTop > 0 && leftArea?.isEmpty == false && rightArea?.isEmpty == false)
     }
 }

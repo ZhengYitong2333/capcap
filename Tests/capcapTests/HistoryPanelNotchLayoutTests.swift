@@ -2,6 +2,20 @@ import XCTest
 @testable import capcap
 
 final class HistoryPanelNotchLayoutTests: XCTestCase {
+    func testMirroringKeepsTheTopEntryWhenAppKitReportsNoNotch() {
+        XCTAssertTrue(DisplayCapabilities.supportsHistoryPanelNotch(
+            isMirrored: true, safeAreaTop: 0, leftArea: nil, rightArea: nil
+        ))
+        XCTAssertFalse(DisplayCapabilities.supportsHistoryPanelNotch(
+            isMirrored: false, safeAreaTop: 0, leftArea: nil, rightArea: nil
+        ))
+        XCTAssertTrue(DisplayCapabilities.supportsHistoryPanelNotch(
+            isMirrored: false, safeAreaTop: 32,
+            leftArea: NSRect(x: 0, y: 950, width: 650, height: 32),
+            rightArea: NSRect(x: 862, y: 950, width: 650, height: 32)
+        ))
+    }
+
     func testExternalScreenUsesThinStripInsteadOfNotchSizedBlock() {
         let geometry = HistoryNotchGeometry(
             notchWidth: 200, notchHeight: 24, screenWidth: 2560,
