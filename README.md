@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ZhengYitong2333/capcap/releases/latest"><img src="https://img.shields.io/github/v/release/ZhengYitong2333/capcap?label=下载&color=087f75" alt="下载最新版本"></a>
+  <a href="https://github.com/ZhengYitong2333/capcap/releases/latest"><img src="https://img.shields.io/badge/Download-DMG%20%7C%20ZIP-087f75?logo=apple&amp;logoColor=white" alt="下载最新版本"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-24292f?logo=apple" alt="macOS 14 或以上">
   <img src="https://img.shields.io/badge/Universal-Apple%20Silicon%20%2B%20Intel-24565b" alt="兼容 Apple Silicon 和 Intel">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b" alt="MIT 许可证"></a>
