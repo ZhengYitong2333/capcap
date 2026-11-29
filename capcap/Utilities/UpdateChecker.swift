@@ -37,7 +37,7 @@ extension Notification.Name {
 final class UpdateChecker {
     static let shared = UpdateChecker()
 
-    private let repo = "realskyrin/capcap"
+    static let repository = "ZhengYitong2333/capcap"
     private let throttleKey = "lastUpdateCheckAt"
     private let skippedVersionKey = "skippedUpdateVersion"
     private let shortcutTriggerDayKey = "automaticUpdateCheckShortcutTriggerDay"
@@ -128,7 +128,7 @@ final class UpdateChecker {
         }
         setState(.checking)
 
-        guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else {
+        guard let url = URL(string: "https://api.github.com/repos/\(Self.repository)/releases/latest") else {
             finish(.failed, completion: completion)
             return
         }
@@ -161,7 +161,7 @@ final class UpdateChecker {
             }
             let assets = json["assets"] as? [[String: Any]] ?? []
             let pageURL = (json["html_url"] as? String).flatMap(URL.init)
-                ?? URL(string: "https://github.com/\(self.repo)/releases/latest")!
+                ?? URL(string: "https://github.com/\(Self.repository)/releases/latest")!
 
             guard Self.shouldOfferRelease(latestVersion: latest,
                                           currentVersion: self.currentVersion,

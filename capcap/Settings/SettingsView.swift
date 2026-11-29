@@ -2196,7 +2196,7 @@ class SettingsView: NSView {
 
         let repo = makeLinkRow(
             title: L10n.aboutSourceCode,
-            value: "github.com/realskyrin/capcap",
+            value: "github.com/\(UpdateChecker.repository)",
             action: #selector(openSourceRepo)
         )
         aboutSourceTitleLabel = repo.title
@@ -2207,7 +2207,7 @@ class SettingsView: NSView {
         let star = makeLinkRow(
             title: L10n.aboutStarOnGitHub,
             value: "",
-            action: #selector(openStarOnGitHub)
+            action: #selector(openSourceRepo)
         )
         aboutStarTitleLabel = star.title
         infoInner.addArrangedSubview(star.row)
@@ -2602,13 +2602,7 @@ class SettingsView: NSView {
     }
 
     @objc private func openSourceRepo() {
-        if let url = URL(string: "https://github.com/realskyrin/capcap") {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
-    @objc private func openStarOnGitHub() {
-        if let url = URL(string: "https://github.com/realskyrin/capcap") {
+        if let url = URL(string: "https://github.com/\(UpdateChecker.repository)") {
             NSWorkspace.shared.open(url)
         }
     }

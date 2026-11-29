@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.26] - 2026-11-29
+
+### Fixed
+- Keep the top history strip available when an AirPlay or other mirrored desktop reports no camera notch
+- Preserve unsaved edits after a failed save and protect recording files of unknown origin when clearing history
+
+### Added
+- Preview history cards on hover and drag a text card directly into a text field
+- Copy the current screenshot with a single Command tap in the editor
+
+### Changed
+- Synchronize history categories across displays and open at the newest item
+- Apply editor toolbar size changes live and respect Reduce Transparency in history panels
+- Save new screenshots and recordings under `~/Documents/capcap` by default
+- Check for application updates in this fork's GitHub Releases
+
 ## [1.7.25] - 2026-11-09
 
 ### Changed
