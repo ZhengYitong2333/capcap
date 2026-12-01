@@ -71,13 +71,12 @@ final class FixedImageCropRendererTests: XCTestCase {
                 onComplete: { _ in }
             )
             controller.activate()
+            defer { controller.cancel() }
 
-            let selectionView = try XCTUnwrap(controller.activeSelectionViews.first)
+            let selectionView = try XCTUnwrap(controller.activeSelectionViews.first { $0.currentSelectionRect != nil })
             let originalRect = try XCTUnwrap(selectionView.currentSelectionRect)
             XCTAssertTrue(selectionView.selectionInteractionEnabled)
             XCTAssertEqual(selectionView.selectionAdjustmentBounds, originalRect)
-
-            controller.cancel()
         }
     }
 
@@ -94,7 +93,7 @@ final class FixedImageCropRendererTests: XCTestCase {
         controller.activate()
         defer { controller.cancel() }
 
-        let selectionView = try XCTUnwrap(controller.activeSelectionViews.first)
+        let selectionView = try XCTUnwrap(controller.activeSelectionViews.first { $0.currentSelectionRect != nil })
         let originalRect = try XCTUnwrap(selectionView.currentSelectionRect)
         XCTAssertTrue(selectionView.selectionInteractionEnabled)
         XCTAssertEqual(selectionView.selectionAdjustmentBounds, originalRect)

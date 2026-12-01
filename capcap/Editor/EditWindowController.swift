@@ -439,10 +439,6 @@ class EditWindowController {
         canvasView?.isTextEditing == true
     }
 
-    deinit {
-        removeScrollCaptureModeSwitchMonitor()
-    }
-
     init(
         captureRect: CGRect,
         screen: NSScreen,
@@ -488,6 +484,7 @@ class EditWindowController {
     }
 
     deinit {
+        removeScrollCaptureModeSwitchMonitor()
         if let savingKeyMonitor { NSEvent.removeMonitor(savingKeyMonitor) }
         if let savingFeedback { ToastWindow.dismiss(operationID: savingFeedback.operationID) }
         if let toolbarSizeObserver {
