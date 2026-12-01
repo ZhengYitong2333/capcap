@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.28] - 2026-12-01
+
+### Fixed
+- Keep the top history strip available when macOS reports no notch, including with scaled built-in displays and multiple monitors
+- Prevent a Command tap from copying the screenshot during pointer gestures
+- Refresh history previews when the source file changes
+
+### Changed
+- Encode history image copies asynchronously and group rapid history updates
+
 ## [1.7.27] - 2026-11-29
 
 ### Fixed

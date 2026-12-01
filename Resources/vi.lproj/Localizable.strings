@@ -21,11 +21,11 @@
 "clipboardTextCacheToggleLabel" = "Ghi lại văn bản và tệp bảng nhớ tạm";
 "clipboardTextCacheToggleHint" = "Lưu văn bản và tham chiếu tệp nguồn mà không sao chép tệp";
 "historyPanelDisplayModeLabel" = "Cách hiển thị bảng lịch sử";
-"historyPanelDisplayModeHint" = "Chọn Hộp thoại hoặc tai thỏ để xem lịch sử";
+"historyPanelDisplayModeHint" = "Chọn hộp thoại hoặc thanh trên cùng cho lịch sử";
 "historyPanelDialogMode" = "Hộp thoại";
 "historyPanelDialogModeHint" = "Mở bảng xem trước ngang từ menu hoặc phím tắt";
-"historyPanelNotchMode" = "Tai thỏ";
-"historyPanelNotchModeHint" = "Di chuột qua hoặc nhấp vào vùng khuyết phía trên để mở, rời khỏi để ẩn";
+"historyPanelNotchMode" = "Thanh trên cùng";
+"historyPanelNotchModeHint" = "Di chuột qua hoặc nhấp vào giữa mép trên màn hình để mở, di chuột ra ngoài để ẩn";
 "countdownLabel" = "Số giây đếm ngược";
 "countdownHint" = "Giữ ⌥ Option rồi nhấn đúp ⌘ hoặc nhấn phím tắt chụp màn hình để bắt đầu đếm ngược trước khi chụp, Esc để hủy";
 "countdownSecondsSuffix" = "giây";
@@ -696,7 +696,7 @@
 "finderUploadReadFailed" = "Không thể đọc tệp %@";
 "finderUploadCompleted" = "Đã tải %d tệp và sao chép liên kết";
 
-"historyNotchTriggerLabel" = "Cách mở tại vùng khuyết";
+"historyNotchTriggerLabel" = "Cách mở thanh trên cùng";
 "historyNotchTriggerHover" = "Mở khi di chuột qua";
 "historyNotchTriggerClick" = "Mở khi nhấp chuột";
 

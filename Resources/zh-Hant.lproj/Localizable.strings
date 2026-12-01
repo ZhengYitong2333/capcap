@@ -21,11 +21,11 @@
 "clipboardTextCacheToggleLabel" = "記錄剪貼簿文字與檔案";
 "clipboardTextCacheToggleHint" = "儲存文字和來源檔案參照，不複製檔案副本";
 "historyPanelDisplayModeLabel" = "歷史面板顯示方式";
-"historyPanelDisplayModeHint" = "選擇透過彈窗或瀏海查看歷史記錄";
+"historyPanelDisplayModeHint" = "選擇以獨立視窗或頂部歷史列顯示歷史記錄";
 "historyPanelDialogMode" = "彈窗";
 "historyPanelDialogModeHint" = "透過選單或快捷鍵開啟橫向預覽面板";
-"historyPanelNotchMode" = "瀏海";
-"historyPanelNotchModeHint" = "懸停或點擊螢幕頂部瀏海展開，移出後自動收起";
+"historyPanelNotchMode" = "頂部歷史列";
+"historyPanelNotchModeHint" = "懸停或點擊螢幕頂部中央展開，移出後自動收起";
 "countdownLabel" = "倒數秒數";
 "countdownHint" = "按住 ⌥ Option 後連按兩下 ⌘，或按下截圖快捷鍵，即可先倒數再截圖，按 Esc 取消";
 "countdownSecondsSuffix" = "秒";
@@ -696,7 +696,7 @@
 "finderUploadReadFailed" = "無法讀取檔案 %@";
 "finderUploadCompleted" = "已上傳 %d 個檔案並複製連結";
 
-"historyNotchTriggerLabel" = "瀏海觸發方式";
+"historyNotchTriggerLabel" = "頂部歷史列觸發方式";
 "historyNotchTriggerHover" = "滑鼠懸停開啟";
 "historyNotchTriggerClick" = "滑鼠點擊開啟";
 

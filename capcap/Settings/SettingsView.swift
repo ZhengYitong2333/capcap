@@ -399,12 +399,6 @@ class SettingsView: NSView {
             name: .updateStateDidChange,
             object: nil
         )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(screenParametersChanged),
-            name: NSApplication.didChangeScreenParametersNotification,
-            object: nil
-        )
     }
 
     required init?(coder: NSCoder) {
@@ -953,19 +947,16 @@ class SettingsView: NSView {
 
     private func updateHistoryPanelModeControlsEnabled() {
         let on = Defaults.isHistoryCacheAvailable
-        let notchAvailable = Defaults.historyPanelNotchAvailable
-        let dialogEnabled = on
-        let notchEnabled = on && notchAvailable
         historyPanelTransparencySlider?.isEnabled = !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         historyPanelTransparencyLabel?.textColor = NSColor.white.withAlphaComponent(0.94)
         let mode = selectedHistoryPanelMode()
         historyPanelModePreview?.mode = mode
         historyPanelModePreview?.isEffectEnabled = on
-        historyPanelDialogOption?.isEnabled = dialogEnabled
-        historyPanelNotchOption?.isEnabled = notchEnabled
+        historyPanelDialogOption?.isEnabled = on
+        historyPanelNotchOption?.isEnabled = on
         historyPanelDialogOption?.isSelected = mode == .dialog
         historyPanelNotchOption?.isSelected = mode == .notch
-        let triggerEnabled = notchEnabled && mode == .notch
+        let triggerEnabled = on && mode == .notch
         historyNotchTriggerPopup?.isEnabled = triggerEnabled
         historyNotchTriggerPopup?.selectItem(at: Defaults.HistoryNotchTriggerMode.allCases.firstIndex(of: Defaults.historyNotchTriggerMode) ?? 0)
         historyNotchTriggerRow?.isHidden = mode != .notch
@@ -973,10 +964,10 @@ class SettingsView: NSView {
 
         historyPanelDisplayModeTitleLabel?.textColor = NSColor.white.withAlphaComponent(on ? 0.94 : 0.4)
         historyPanelDisplayModeHintLabel?.textColor = NSColor.white.withAlphaComponent(on ? 0.58 : 0.35)
-        historyPanelDialogModeTitleLabel?.textColor = NSColor.white.withAlphaComponent(dialogEnabled ? 0.94 : 0.4)
-        historyPanelDialogModeHintLabel?.textColor = NSColor.white.withAlphaComponent(dialogEnabled ? 0.58 : 0.35)
-        historyPanelNotchModeTitleLabel?.textColor = NSColor.white.withAlphaComponent(notchEnabled ? 0.94 : 0.4)
-        historyPanelNotchModeHintLabel?.textColor = NSColor.white.withAlphaComponent(notchEnabled ? 0.58 : 0.35)
+        historyPanelDialogModeTitleLabel?.textColor = NSColor.white.withAlphaComponent(on ? 0.94 : 0.4)
+        historyPanelDialogModeHintLabel?.textColor = NSColor.white.withAlphaComponent(on ? 0.58 : 0.35)
+        historyPanelNotchModeTitleLabel?.textColor = NSColor.white.withAlphaComponent(on ? 0.94 : 0.4)
+        historyPanelNotchModeHintLabel?.textColor = NSColor.white.withAlphaComponent(on ? 0.58 : 0.35)
     }
 
     private func selectedHistoryPanelMode() -> HistoryPanelSettingsMode {
@@ -3298,16 +3289,8 @@ class SettingsView: NSView {
         case .dialog:
             Defaults.historyPanelDialogEnabled = true
         case .notch:
-            guard Defaults.historyPanelNotchAvailable else {
-                updateHistoryPanelModeControlsEnabled()
-                return
-            }
             Defaults.historyPanelNotchEnabled = true
         }
-        updateHistoryPanelModeControlsEnabled()
-    }
-
-    @objc private func screenParametersChanged() {
         updateHistoryPanelModeControlsEnabled()
     }
 

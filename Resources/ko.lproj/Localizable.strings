@@ -21,11 +21,11 @@
 "clipboardTextCacheToggleLabel" = "클립보드 텍스트 및 파일 기록";
 "clipboardTextCacheToggleHint" = "파일을 복제하지 않고 텍스트와 원본 파일 참조 저장";
 "historyPanelDisplayModeLabel" = "기록 패널 표시 방식";
-"historyPanelDisplayModeHint" = "팝업 또는 노치로 기록 보기";
+"historyPanelDisplayModeHint" = "기록을 대화상자 또는 상단 막대로 표시";
 "historyPanelDialogMode" = "팝업";
 "historyPanelDialogModeHint" = "메뉴 또는 단축키로 가로 미리보기 패널 열기";
-"historyPanelNotchMode" = "노치";
-"historyPanelNotchModeHint" = "상단 노치에 마우스를 올리거나 클릭하여 열고 벗어나면 자동으로 숨김";
+"historyPanelNotchMode" = "상단 막대";
+"historyPanelNotchModeHint" = "화면 상단 중앙에 마우스를 올리거나 클릭하면 열리고 벗어나면 닫힘";
 "countdownLabel" = "카운트다운 초";
 "countdownHint" = "⌥ Option 을 누른 채 ⌘ 를 두 번 누르거나 스크린샷 단축키를 누르면 캡처 전에 카운트다운이 시작되며 Esc 로 취소";
 "countdownSecondsSuffix" = "초";
@@ -696,7 +696,7 @@
 "finderUploadReadFailed" = "파일을 읽을 수 없음 %@";
 "finderUploadCompleted" = "%d개 파일을 업로드하고 링크를 복사함";
 
-"historyNotchTriggerLabel" = "노치 활성화 방식";
+"historyNotchTriggerLabel" = "상단 막대 열기";
 "historyNotchTriggerHover" = "마우스를 올려 열기";
 "historyNotchTriggerClick" = "클릭하여 열기";
 

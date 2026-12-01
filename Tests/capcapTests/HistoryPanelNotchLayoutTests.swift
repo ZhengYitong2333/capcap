@@ -2,18 +2,15 @@ import XCTest
 @testable import capcap
 
 final class HistoryPanelNotchLayoutTests: XCTestCase {
-    func testMirroringKeepsTheTopEntryWhenAppKitReportsNoNotch() {
-        XCTAssertTrue(DisplayCapabilities.supportsHistoryPanelNotch(
-            isMirrored: true, safeAreaTop: 0, leftArea: nil, rightArea: nil
-        ))
-        XCTAssertFalse(DisplayCapabilities.supportsHistoryPanelNotch(
-            isMirrored: false, safeAreaTop: 0, leftArea: nil, rightArea: nil
-        ))
-        XCTAssertTrue(DisplayCapabilities.supportsHistoryPanelNotch(
-            isMirrored: false, safeAreaTop: 32,
-            leftArea: NSRect(x: 0, y: 950, width: 650, height: 32),
-            rightArea: NSRect(x: 862, y: 950, width: 650, height: 32)
-        ))
+    func testTopStripIsDefaultAndExistingPresentationChoicesArePreserved() {
+        typealias Mode = Defaults.HistoryPanelDisplayMode
+        XCTAssertEqual(Mode(dialog: nil, notch: nil), .notch)
+        XCTAssertEqual(Mode(dialog: false, notch: true), .notch)
+        XCTAssertEqual(Mode(dialog: nil, notch: true), .notch)
+        XCTAssertEqual(Mode(dialog: true, notch: false), .dialog)
+        XCTAssertEqual(Mode(dialog: true, notch: true), .dialog)
+        XCTAssertEqual(Mode(dialog: nil, notch: false), .dialog)
+        XCTAssertEqual(Mode(dialog: false, notch: nil), .dialog)
     }
 
     func testExternalScreenUsesThinStripInsteadOfNotchSizedBlock() {

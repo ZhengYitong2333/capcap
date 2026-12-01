@@ -2535,36 +2535,35 @@ struct Defaults {
         }
         set {
             if newValue {
-                setHistoryPanelDisplayMode(historyPanelNotchAvailable ? .notch : .dialog)
+                setHistoryPanelDisplayMode(.notch)
             }
         }
     }
 
-    static var historyPanelNotchAvailable: Bool {
-        DisplayCapabilities.supportsHistoryPanelNotch
-    }
-
-    private enum HistoryPanelDisplayMode {
+    enum HistoryPanelDisplayMode {
         case dialog
         case notch
+
+        init(dialog: Bool?, notch: Bool?) {
+            switch (dialog, notch) {
+            case (true, _):
+                self = .dialog
+            case (_, true), (nil, nil):
+                self = .notch
+            default:
+                self = .dialog
+            }
+        }
     }
 
     private static var historyPanelDisplayMode: HistoryPanelDisplayMode {
-        let hasDialog = defaults.object(forKey: "historyPanelDialogEnabled") != nil
-        let hasNotch = defaults.object(forKey: "historyPanelNotchEnabled") != nil
-        guard hasDialog || hasNotch else {
-            return historyPanelNotchAvailable ? .notch : .dialog
-        }
-
-        let dialog = hasDialog ? defaults.bool(forKey: "historyPanelDialogEnabled") : false
-        let notch = hasNotch ? defaults.bool(forKey: "historyPanelNotchEnabled") : false
-        if dialog { return .dialog }
-        if notch, historyPanelNotchAvailable { return .notch }
-        return .dialog
+        HistoryPanelDisplayMode(
+            dialog: defaults.object(forKey: "historyPanelDialogEnabled") as? Bool,
+            notch: defaults.object(forKey: "historyPanelNotchEnabled") as? Bool
+        )
     }
 
     private static func setHistoryPanelDisplayMode(_ mode: HistoryPanelDisplayMode) {
-        let mode = mode == .notch && !historyPanelNotchAvailable ? .dialog : mode
         let oldMode = historyPanelDisplayMode
         defaults.set(mode == .dialog, forKey: "historyPanelDialogEnabled")
         defaults.set(mode == .notch, forKey: "historyPanelNotchEnabled")

@@ -21,11 +21,11 @@
 "clipboardTextCacheToggleLabel" = "Enregistrer le texte et les fichiers du presse-papiers";
 "clipboardTextCacheToggleHint" = "Conserver le texte et les références aux fichiers sans les copier";
 "historyPanelDisplayModeLabel" = "Affichage du panneau d'historique";
-"historyPanelDisplayModeHint" = "Choisir Dialogue ou Encoche pour l'historique";
+"historyPanelDisplayModeHint" = "Choisissez une fenêtre ou une barre supérieure pour l’historique";
 "historyPanelDialogMode" = "Dialogue";
 "historyPanelDialogModeHint" = "Ouvre un panneau d'aperçus horizontaux depuis le menu ou le raccourci";
-"historyPanelNotchMode" = "Encoche";
-"historyPanelNotchModeHint" = "Ouvrez l’encoche en haut au survol ou au clic, quittez pour masquer";
+"historyPanelNotchMode" = "Barre supérieure";
+"historyPanelNotchModeHint" = "Survolez ou cliquez en haut au centre de l’écran pour ouvrir, éloignez le pointeur pour masquer";
 "countdownLabel" = "Secondes du compte à rebours";
 "countdownHint" = "Maintenez ⌥ Option puis double-appuyez sur ⌘ ou utilisez le raccourci de capture pour lancer un compte à rebours avant la capture, Échap pour annuler";
 "countdownSecondsSuffix" = "s";
@@ -696,7 +696,7 @@
 "finderUploadReadFailed" = "Impossible de lire le fichier %@";
 "finderUploadCompleted" = "%d fichiers téléversés et liens copiés";
 
-"historyNotchTriggerLabel" = "Activation de l’encoche";
+"historyNotchTriggerLabel" = "Activation de la barre supérieure";
 "historyNotchTriggerHover" = "Ouvrir au survol";
 "historyNotchTriggerClick" = "Ouvrir au clic";
 
