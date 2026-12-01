@@ -52,24 +52,35 @@ enum ImageOutputEncoder {
         }
 
         queue.async {
-            let result = Result {
-                let primary = try encode(source: source, quality: quality)
-                let tiffData: Data?
-                if quality == .original {
-                    tiffData = try? encodeImage(
-                        source.cgImage,
-                        typeIdentifier: UTType.tiff.identifier,
-                        pointSize: source.pointSize
-                    )
-                } else {
-                    tiffData = nil
-                }
-                return EncodedClipboardImageOutput(primary: primary, tiffData: tiffData)
-            }
+            let result = Result { try encodeClipboard(source: source, quality: quality) }
             DispatchQueue.main.async {
                 completion(result)
             }
         }
+    }
+
+    static func encodeClipboardAsync(
+        fileURL: URL,
+        quality: ScreenshotImageQuality = .original,
+        completion: @escaping (Result<EncodedClipboardImageOutput, Error>) -> Void
+    ) {
+        queue.async {
+            let result = Result {
+                guard let image = NSImage(contentsOf: fileURL), let source = ImageOutputSource(image: image) else {
+                    throw ImageOutputEncodingError.missingImage
+                }
+                return try encodeClipboard(source: source, quality: quality)
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    private static func encodeClipboard(source: ImageOutputSource, quality: ScreenshotImageQuality) throws -> EncodedClipboardImageOutput {
+        let primary = try encode(source: source, quality: quality)
+        let tiffData = quality == .original
+            ? try? encodeImage(source.cgImage, typeIdentifier: UTType.tiff.identifier, pointSize: source.pointSize)
+            : nil
+        return EncodedClipboardImageOutput(primary: primary, tiffData: tiffData)
     }
 
     private static func encode(

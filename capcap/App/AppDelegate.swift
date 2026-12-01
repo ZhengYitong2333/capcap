@@ -830,9 +830,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     HistoryManager.shared.add(image: finalImage)
                     ToastWindow.show(message: L10n.screenshotCompressionFailed, duration: 3.0)
                 case .success(let output):
-                    ClipboardManager.copyToClipboard(imageOutput: output)
+                    let copied = ClipboardManager.copyToClipboard(imageOutput: output)
                     HistoryManager.shared.add(image: finalImage)
-                    if Defaults.showCopyToast {
+                    if !copied {
+                        ToastWindow.show(message: L10n.historyCopyFailed, duration: 3)
+                    } else if Defaults.showCopyToast {
                         ToastWindow.show()
                     }
                 }

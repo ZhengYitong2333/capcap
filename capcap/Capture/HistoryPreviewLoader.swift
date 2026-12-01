@@ -1,8 +1,10 @@
 import AppKit
 import AVFoundation
 import ImageIO
+import Darwin
 
 struct HistoryImagePreview {
+    static let unavailable = Self(cgImage: nil, pixelWidth: 0, pixelHeight: 0)
     let cgImage: CGImage?
     let pixelWidth: Int
     let pixelHeight: Int
@@ -191,7 +193,7 @@ final class HistoryImagePreviewLoader {
     private let inFlightLock = NSLock()
     private var inFlight: [String: InFlightLoad] = [:]
 
-    private init() {
+    init() {
         cache.countLimit = 180
         cache.totalCostLimit = 48 * 1024 * 1024
     }
@@ -239,7 +241,7 @@ final class HistoryImagePreviewLoader {
     }
 
     @discardableResult
-    private func load(
+    func load(
         url: URL,
         pixelSize: Int,
         cachePrefix: String,
@@ -248,12 +250,9 @@ final class HistoryImagePreviewLoader {
         completion: @escaping (HistoryImagePreview) -> Void
     ) -> HistoryImagePreviewRequest {
         let request = HistoryImagePreviewRequest()
-        let key = cacheKey(url: url, pixelSize: pixelSize, cachePrefix: cachePrefix)
-
-        if let cached = cache.object(forKey: key as NSString) {
-            DispatchQueue.main.async { [request] in
-                guard !request.isCancelled else { return }
-                completion(cached.preview)
+        guard let key = cacheKey(url: url, pixelSize: pixelSize, cachePrefix: cachePrefix) else {
+            DispatchQueue.main.async {
+                if !request.isCancelled { completion(.unavailable) }
             }
             return request
         }
@@ -266,18 +265,29 @@ final class HistoryImagePreviewLoader {
             guard let self else { return }
             guard self.claimActiveWaiters(for: key) else { return }
 
-            let preview: HistoryImagePreview
-            if let cached = self.cache.object(forKey: key as NSString) {
-                preview = cached.preview
-            } else {
-                preview = producer(url, pixelSize)
-                self.cache.setObject(
-                    HistoryImagePreviewCacheValue(preview: preview),
-                    forKey: key as NSString,
-                    cost: preview.estimatedByteCost
-                )
+            var expectedKey = key
+            var result = HistoryImagePreview.unavailable
+            var resultKey: String?
+            // A replacement during decoding gets one retry, never an unbounded loop.
+            for attempt in 0...1 {
+                let preview = self.cache.object(forKey: expectedKey as NSString)?.preview
+                    ?? producer(url, pixelSize)
+                let currentKey = self.cacheKey(url: url, pixelSize: pixelSize, cachePrefix: cachePrefix)
+                if currentKey == expectedKey {
+                    if preview.cgImage != nil {
+                        self.cache.setObject(HistoryImagePreviewCacheValue(preview: preview),
+                                             forKey: expectedKey as NSString, cost: preview.estimatedByteCost)
+                    }
+                    result = preview
+                    resultKey = expectedKey
+                    break
+                }
+                guard attempt == 0, let currentKey else { break }
+                guard self.claimActiveWaiters(for: key) else { return }
+                expectedKey = currentKey
             }
-            self.finish(key: key, preview: preview)
+            self.finish(key: key, preview: result, resultKey: resultKey,
+                        url: url, pixelSize: pixelSize, cachePrefix: cachePrefix)
         }
 
         inFlightLock.lock()
@@ -300,7 +310,7 @@ final class HistoryImagePreviewLoader {
     }
 
     private func cachedPreview(url: URL, pixelSize: Int, cachePrefix: String) -> HistoryImagePreview? {
-        let key = cacheKey(url: url, pixelSize: pixelSize, cachePrefix: cachePrefix)
+        guard let key = cacheKey(url: url, pixelSize: pixelSize, cachePrefix: cachePrefix) else { return nil }
         return cache.object(forKey: key as NSString)?.preview
     }
 
@@ -321,20 +331,32 @@ final class HistoryImagePreviewLoader {
         load.operation.qualityOfService = priority.qualityOfService
     }
 
-    private func finish(key: String, preview: HistoryImagePreview) {
+    private func finish(key: String, preview: HistoryImagePreview, resultKey: String?,
+                        url: URL, pixelSize: Int, cachePrefix: String) {
         inFlightLock.lock()
         let waiters = inFlight.removeValue(forKey: key)?.waiters ?? []
         inFlightLock.unlock()
 
         DispatchQueue.main.async {
+            let unchanged = resultKey != nil
+                && self.cacheKey(url: url, pixelSize: pixelSize, cachePrefix: cachePrefix) == resultKey
             for waiter in waiters where !waiter.request.isCancelled {
-                waiter.completion(preview)
+                waiter.completion(unchanged ? preview : .unavailable)
             }
         }
     }
 
-    private func cacheKey(url: URL, pixelSize: Int, cachePrefix: String) -> String {
-        "\(cachePrefix)#\(url.path)#\(pixelSize)"
+    private func cacheKey(url: URL, pixelSize: Int, cachePrefix: String) -> String? {
+        let resolved = url.resolvingSymlinksInPath().standardizedFileURL
+        return resolved.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return nil }
+            var info = stat()
+            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+            let modified = info.st_mtimespec
+            let changed = info.st_ctimespec
+            return "\(cachePrefix)#\(url.path)#\(pixelSize)#\(info.st_dev):\(info.st_ino):\(info.st_size):"
+                + "\(modified.tv_sec):\(modified.tv_nsec):\(changed.tv_sec):\(changed.tv_nsec)"
+        }
     }
 }
 

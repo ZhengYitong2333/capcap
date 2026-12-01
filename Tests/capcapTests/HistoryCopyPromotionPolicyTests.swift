@@ -65,6 +65,28 @@ final class HistoryCopyPromotionPolicyTests: XCTestCase {
         XCTAssertEqual(promotedEntry.createdAt, originalCreationDate)
     }
 
+    func testBatchMatchesSequentialCopiesIncludingDuplicatesMissingAndShiftedEntries() {
+        let entries = makeEntries(count: 1000)
+        let now = Date(timeIntervalSince1970: 20_000)
+        let missing = HistoryEntry(fileURL: URL(fileURLWithPath: "/tmp/missing"), createdAt: now, kind: .image, cloudURL: nil)
+        let copied = [entries[0], entries[900], entries[5], entries[900], missing, entries[999]]
+        var expected = entries
+        var promotions: [String: Date] = [:]
+        for entry in copied {
+            if let date = HistoryCopyPromotionPolicy.promotionDate(afterCopying: entry, in: expected,
+                    promotedAtByPath: promotions, now: now) {
+                promotions[HistoryCopyPromotionPolicy.key(for: entry)] = date
+                expected = HistoryCopyPromotionPolicy.orderedEntries(entries, promotedAtByPath: promotions)
+            }
+        }
+        let batch = HistoryCopyPromotionPolicy.promoting(copied, in: entries, promotedAtByPath: [:], now: now)
+        XCTAssertTrue(batch.changed)
+        XCTAssertEqual(batch.promotions, promotions)
+        XCTAssertEqual(batch.orderedEntries.map(HistoryCopyPromotionPolicy.key), expected.map(HistoryCopyPromotionPolicy.key))
+        XCTAssertFalse(HistoryCopyPromotionPolicy.promoting(Array(entries.prefix(6)), in: entries, promotedAtByPath: [:]).changed)
+        XCTAssertFalse(HistoryCopyPromotionPolicy.promoting([], in: entries, promotedAtByPath: [:]).changed)
+    }
+
     private func makeEntries(count: Int) -> [HistoryEntry] {
         let newestDate = Date(timeIntervalSince1970: 10_000)
         return (0..<count).map { index in
