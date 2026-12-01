@@ -479,7 +479,14 @@ class EditWindowController {
         toolbarSizeObserver = NotificationCenter.default.addObserver(
             forName: .toolbarSizeDidChange, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.repositionFloatingChrome()
+            guard let self else { return }
+            if self.isFullScreenImageEditor {
+                self.layoutFullScreenImageEditor(
+                    preservingScrollOrigin: self.canvasScrollView?.contentView.bounds.origin
+                )
+            } else {
+                self.repositionFloatingChrome()
+            }
         }
     }
 
@@ -1705,10 +1712,11 @@ class EditWindowController {
             fullScreenBackgroundView = background
         }
 
+        repositionFloatingChrome()
         let workspace = EditorToolbarPlacement.fullScreenWorkspaceRect(
             in: fullScreenEditorBounds,
-            primaryToolbarHeight: toolbarView?.preferredSize.height ?? 0,
-            sideToolbarWidth: sideToolbarView?.preferredSize.width ?? 0
+            primaryToolbarHeight: toolbarView?.frame.height ?? 0,
+            sideToolbarWidth: sideToolbarView?.frame.width ?? 0
         )
         let layout = EditorToolbarPlacement.fullScreenImageLayout(
             imageSize: canvasView.imageRotation.orientedSize(image.size),
@@ -1747,7 +1755,6 @@ class EditWindowController {
         }
         updateEditorInteractionState()
         updateCaptureActionAvailability()
-        repositionFloatingChrome()
     }
 
     // MARK: - Beautify
@@ -2038,6 +2045,10 @@ class EditWindowController {
         let needsVerticalScroller = documentView.frame.height > scrollView.contentView.bounds.height + 0.5
         if scrollView.hasVerticalScroller != needsVerticalScroller {
             scrollView.hasVerticalScroller = needsVerticalScroller
+        }
+        // AppKit can restore a legacy scroller when the bar reappears after crop.
+        if isFullScreenImageEditor, scrollView.scrollerStyle != .overlay {
+            scrollView.scrollerStyle = .overlay
         }
     }
 
@@ -3582,7 +3593,7 @@ class EditWindowController {
     private func positionToolbars(in bounds: NSRect) {
         var safeBounds = bounds
         safeBounds.size.height -= screen.safeAreaInsets.top
-        let available = safeBounds.insetBy(dx: 8, dy: 8)
+        let available = (isFullScreenImageEditor ? fullScreenEditorBounds : safeBounds).insetBy(dx: 8, dy: 8)
         if let bar = toolbarView {
             let size = bar.scaledSize(fitting: available.size)
             bar.place(in: toolbarRect(in: bounds, size: size))
@@ -3652,7 +3663,7 @@ class EditWindowController {
             let area = fullScreenEditorBounds
             return EditorToolbarPlacement.aligned(NSRect(
                 x: max(area.minX + 8, min(area.midX - width / 2, area.maxX - width - 8)),
-                y: area.minY + 24 + (toolbarView?.preferredSize.height ?? 0) + offset,
+                y: (toolbarView?.frame.maxY ?? area.minY + 16) + 8 + offset,
                 width: width, height: height
             ), in: area)
         }

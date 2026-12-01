@@ -24,11 +24,14 @@ final class FullScreenEditorLayoutTests: XCTestCase {
         let originalCursor = NSCursor.current
         let previousBeautify = Defaults.lastBeautifyEnabled
         let previousToolbarLayout = UserDefaults.standard.object(forKey: "editor.toolbarLayout")
+        let previousToolbarSize = UserDefaults.standard.object(forKey: "editor.toolbarSizePercent")
         Defaults.lastBeautifyEnabled = false
         Defaults.toolbarLayout = .default
+        Defaults.toolbarSizePercent = 100
         defer {
             Defaults.lastBeautifyEnabled = previousBeautify
             UserDefaults.standard.set(previousToolbarLayout, forKey: "editor.toolbarLayout")
+            UserDefaults.standard.set(previousToolbarSize, forKey: "editor.toolbarSizePercent")
             originalCursor.set()
         }
         XCTAssertFalse(NSScreen.screens.isEmpty)
@@ -107,6 +110,16 @@ final class FullScreenEditorLayoutTests: XCTestCase {
                 XCTAssertTrue(host.bounds.contains(toolbar.frame), "工具栏必须留在可视屏幕内")
                 XCTAssertFalse(scroll.frame.intersects(toolbar.frame), "图片视口不能覆盖工具栏")
             }
+
+            let originalViewport = scroll.frame
+            Defaults.toolbarSizePercent = 175
+            XCTAssertLessThan(scroll.frame.width, originalViewport.width)
+            XCTAssertLessThan(scroll.frame.height, originalViewport.height)
+            for toolbar in toolbars {
+                XCTAssertFalse(scroll.frame.intersects(toolbar.frame))
+            }
+            Defaults.toolbarSizePercent = 100
+            XCTAssertEqual(scroll.frame, originalViewport)
 
             XCTAssertLessThan(canvas.presentationScale, 1)
             let middleOrigin = NSPoint(x: 0, y: (container.frame.height - scroll.contentView.bounds.height) * 0.4)
