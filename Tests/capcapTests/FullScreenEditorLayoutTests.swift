@@ -27,7 +27,8 @@ final class FullScreenEditorLayoutTests: XCTestCase {
         let previousToolbarSize = UserDefaults.standard.object(forKey: "editor.toolbarSizePercent")
         Defaults.lastBeautifyEnabled = false
         Defaults.toolbarLayout = .default
-        Defaults.toolbarSizePercent = 100
+        // 窄屏上的 100% 工具栏可能已被宽度限制，从 50% 开始才能验证实际放大
+        Defaults.toolbarSizePercent = 50
         defer {
             Defaults.lastBeautifyEnabled = previousBeautify
             UserDefaults.standard.set(previousToolbarLayout, forKey: "editor.toolbarLayout")
@@ -118,7 +119,7 @@ final class FullScreenEditorLayoutTests: XCTestCase {
             for toolbar in toolbars {
                 XCTAssertFalse(scroll.frame.intersects(toolbar.frame))
             }
-            Defaults.toolbarSizePercent = 100
+            Defaults.toolbarSizePercent = 50
             XCTAssertEqual(scroll.frame, originalViewport)
 
             XCTAssertLessThan(canvas.presentationScale, 1)

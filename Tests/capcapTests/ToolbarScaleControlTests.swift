@@ -95,6 +95,20 @@ final class ToolbarScaleControlTests: XCTestCase {
         }
     }
 
+    func testNarrowDisplayKeepsWidthLimitedToolbarSizeWhenRequestedScaleIncreases() {
+        withSavedScale {
+            let toolbar = ToolbarView(items: ToolbarLayout.default.primary, orientation: .horizontal)
+            let available = NSSize(width: 800, height: 600)
+            Defaults.toolbarSizePercent = 100
+            let initial = toolbar.scaledSize(fitting: available)
+            Defaults.toolbarSizePercent = 175
+
+            XCTAssertEqual(initial.width, available.width, accuracy: 0.001)
+            XCTAssertEqual(toolbar.scaledSize(fitting: available), initial)
+            XCTAssertLessThan(initial.height, available.height)
+        }
+    }
+
     private func withSavedScale(_ body: () throws -> Void) rethrows {
         _ = NSApplication.shared
         let key = "editor.toolbarSizePercent"

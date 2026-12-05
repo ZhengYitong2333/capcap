@@ -54,11 +54,7 @@ jobs:
       - name: Run tests
         run: |
           set -euo pipefail
-          if swift test --list-tests 2>/dev/null | grep -q .; then
-            swift test -c release
-          else
-            echo "No tests defined; skipping."
-          fi
+          swift test -c release
         continue-on-error: false
 
       - name: Assemble .app bundle
