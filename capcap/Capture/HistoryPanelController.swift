@@ -11,7 +11,6 @@ private enum HistoryPanelLayout {
     static let verticalGap: CGFloat = 12
     static let searchFieldWidth: CGFloat = 252
     static let searchTransitionDuration: TimeInterval = 0.26
-    static let actionsHiddenOffset: CGFloat = 188
     static let searchHiddenOffset: CGFloat = searchFieldWidth + 20
     static let filterFadeWidth: CGFloat = 20
 }
@@ -259,7 +258,7 @@ final class HistoryPanelController {
     }
 }
 
-private final class HistoryFloatingPanel: NSPanel {
+final class HistoryFloatingPanel: NSPanel {
     var isResizingPanel = false
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
@@ -415,7 +414,8 @@ private final class HistoryNotchWindowController: NSWindowController, HistoryHov
     }
 
     private func requestCollapse() {
-        guard (window as? HistoryFloatingPanel)?.isResizingPanel != true,
+        guard !rootView.isEditingSearch,
+              (window as? HistoryFloatingPanel)?.isResizingPanel != true,
               HistoryPanelDismissalPolicy.shouldDismissAutomatically(isLocked: isLocked) else { return }
         collapse()
     }
@@ -483,7 +483,7 @@ private final class HistoryNotchWindowController: NSWindowController, HistoryHov
         guard let window else { return }
         if !moved && !needsActiveSampling { return }
         if rootView.isExpanded {
-            if isLocked {
+            if isLocked || rootView.isEditingSearch {
                 cancelCollapse()
                 if moved { rootView.syncHoverStateWithCurrentMouse(at: mouse) }
                 return
@@ -697,6 +697,7 @@ private final class HistoryNotchRootView: NSView {
     private let collapsedLabel = NSTextField(labelWithString: "")
     private let countQueue = DispatchQueue(label: "capcap.historyNotchCount", qos: .utility)
 
+    var isEditingSearch: Bool { contentView.isEditingSearch }
     private(set) var isExpanded = false
     private var currentSize = HistoryNotchGeometry.geometry(for: NSScreen.main).collapsedSize
     private var countGeneration = 0
@@ -1492,6 +1493,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
     )
     private let settingsButton = HistoryPanelActionButton(symbolName: "gearshape", accessibilityLabel: L10n.settings)
     private let actionButtonsContainer = NSStackView()
+    private let searchButton = HistoryPanelActionButton(symbolName: "magnifyingglass", accessibilityLabel: L10n.historyPanelSearchAction)
     private let searchField = HistoryPanelSearchField()
     private let shortcutGuideView: HistoryPanelShortcutGuideView
     private var deleteButtonWidthConstraint: NSLayoutConstraint?
@@ -1530,9 +1532,6 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
     private var isLocked = false
     private var isSearchMode = false
     private var isSearchInputActive = false
-    private var searchMouseMovementMonitor: Any?
-    private var searchMouseTrackingTimer: Timer?
-    private var searchMouseOrigin: NSPoint?
     private var searchQuery = ""
     private var searchApplyWorkItem: DispatchWorkItem?
     private var searchGeneration = 0
@@ -1600,7 +1599,6 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
         stopSizeOutsideClickMonitoring()
         stopConfirmationDismissMonitoring()
         stopSelectionKeyMonitoring()
-        stopSearchMouseMovementTracking()
         searchApplyWorkItem?.cancel()
         hoverSyncWorkItem?.cancel()
         hoverPreviewWorkItem?.cancel()
@@ -1642,7 +1640,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
             button.target = self
             button.action = #selector(filterClicked(_:))
             button.onHover = { [weak self] in
-                guard let self, self.isActive, !self.isScrollingContent,
+                guard let self, self.isActive, !self.isScrollingContent, !self.isSearchInputActive,
                       NSEvent.pressedMouseButtons == 0, self.selectedFilter != filter,
                       self.availableFilters.contains(filter) else { return }
                 self.selectFilter(filter, reveal: false)
@@ -1671,6 +1669,9 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
         settingsButton.target = self
         settingsButton.action = #selector(openSettingsClicked)
 
+        searchButton.target = self
+        searchButton.action = #selector(beginSearchMode)
+
         deleteButton.target = self
         deleteButton.action = #selector(deleteHistoryClicked)
 
@@ -1678,6 +1679,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
         actionButtonsContainer.alignment = .centerY
         actionButtonsContainer.spacing = 8
         actionButtonsContainer.translatesAutoresizingMaskIntoConstraints = false
+        actionButtonsContainer.addArrangedSubview(searchButton)
         actionButtonsContainer.addArrangedSubview(deleteButton)
         actionButtonsContainer.setCustomSpacing(16, after: deleteButton)
         actionButtonsContainer.addArrangedSubview(infoButton)
@@ -1690,6 +1692,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
         searchField.translatesAutoresizingMaskIntoConstraints = false
         searchField.alphaValue = 0
         searchField.isHidden = true
+        searchField.onCancel = { [weak self] in self?.endSearchMode(animated: true) }
         searchField.onTextChanged = { [weak self] query in
             self?.searchTextDidChange(query)
         }
@@ -1854,6 +1857,8 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
         updateLockButtonPresentation()
         refreshSizeControls()
         settingsButton.updateAccessibilityLabel(L10n.settings)
+        searchButton.updateAccessibilityLabel(L10n.historyPanelSearchAction)
+        searchField.closeAccessibilityLabel = L10n.historyPanelCloseSearch
         searchField.clearAccessibilityLabel = L10n.historyPanelClearSearch
         updateSearchPlaceholder()
         updateEmptyLabel()
@@ -2021,7 +2026,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
         return true
     }
 
-    private func beginSearchMode() {
+    @objc private func beginSearchMode() {
         guard isActive else { return }
         setShortcutGuideVisible(false)
         if selectedFilter.searchScope == nil {
@@ -2100,6 +2105,8 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
         searchField.focus()
     }
 
+    var isEditingSearch: Bool { isSearchInputActive && window?.isKeyWindow == true }
+
     private func setSearchInputActive(_ active: Bool) {
         let nextValue = isSearchMode && active
         guard isSearchInputActive != nextValue else { return }
@@ -2107,63 +2114,8 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
         if nextValue {
             clearKeyboardNavigation()
             clearActiveHoverTile()
-            startSearchMouseMovementTracking(origin: moveCursorToSearchField())
-        } else {
-            stopSearchMouseMovementTracking()
         }
         updateHistoryPreviewHotkey()
-    }
-
-    private func moveCursorToSearchField() -> NSPoint {
-        guard let window else { return NSEvent.mouseLocation }
-
-        layoutSubtreeIfNeeded()
-        let fieldCenter = NSPoint(x: searchField.bounds.midX, y: searchField.bounds.midY)
-        let windowPoint = searchField.convert(fieldCenter, to: nil)
-        let screenPoint = window.convertPoint(toScreen: windowPoint)
-
-        // AppKit screen coordinates grow upward from the main display, while
-        // Core Graphics cursor coordinates grow downward from that display.
-        let mainDisplayTop = NSScreen.screens.first?.frame.maxY ?? 0
-        let cursorPoint = CGPoint(x: screenPoint.x, y: mainDisplayTop - screenPoint.y)
-        guard CGWarpMouseCursorPosition(cursorPoint) == .success else {
-            return NSEvent.mouseLocation
-        }
-        return screenPoint
-    }
-
-    private func startSearchMouseMovementTracking(origin: NSPoint) {
-        stopSearchMouseMovementTracking()
-        searchMouseOrigin = origin
-
-        searchMouseMovementMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
-        ) { [weak self] event in
-            self?.transitionSearchInputToResults()
-            return event
-        }
-
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-            guard let self,
-                  self.isSearchMode,
-                  self.isSearchInputActive,
-                  let origin = self.searchMouseOrigin else { return }
-            let current = NSEvent.mouseLocation
-            guard hypot(current.x - origin.x, current.y - origin.y) >= 0.5 else { return }
-            self.transitionSearchInputToResults()
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        searchMouseTrackingTimer = timer
-    }
-
-    private func stopSearchMouseMovementTracking() {
-        if let searchMouseMovementMonitor {
-            NSEvent.removeMonitor(searchMouseMovementMonitor)
-            self.searchMouseMovementMonitor = nil
-        }
-        searchMouseTrackingTimer?.invalidate()
-        searchMouseTrackingTimer = nil
-        searchMouseOrigin = nil
     }
 
     private func transitionSearchInputToResults() {
@@ -2198,7 +2150,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
 
         let applyFinalState = {
             self.actionButtonsTrailingConstraint?.constant = searching
-                ? HistoryPanelLayout.actionsHiddenOffset
+                ? self.actionButtonsContainer.fittingSize.width + 20
                 : 0
             self.searchFieldTrailingConstraint?.constant = searching
                 ? 0
@@ -2220,7 +2172,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
             context.allowsImplicitAnimation = true
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             self.actionButtonsTrailingConstraint?.constant = searching
-                ? HistoryPanelLayout.actionsHiddenOffset
+                ? self.actionButtonsContainer.fittingSize.width + 20
                 : 0
             self.searchFieldTrailingConstraint?.constant = searching
                 ? 0
@@ -2913,7 +2865,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
 
     private func updateHistoryPreviewHotkey() {
         // The Space preview uses a Carbon hotkey, so suspend it only while the
-        // search field owns keyboard input. Mouse movement returns Space to results.
+        // search field owns keyboard input. Clicking outside returns Space to results.
         guard isActive,
               !isShowingShortcutGuide,
               !isSearchInputActive,
@@ -2959,6 +2911,8 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
             guard event.window === self.window else { return event }
             if event.type == .leftMouseDown || event.type == .rightMouseDown {
                 self.cancelHoverPreview()
+                let point = self.searchField.convert(event.locationInWindow, from: nil)
+                if !self.searchField.bounds.contains(point) { self.transitionSearchInputToResults() }
             }
             guard event.type == .keyDown else {
                 if self.keyboardEntryID != nil {
@@ -2974,6 +2928,10 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
                event.keyCode == UInt16(kVK_ANSI_Slash),
                shortcutModifiers == .command || shortcutModifiers == [.command, .shift] {
                 self.toggleShortcutGuideClicked()
+                return nil
+            }
+            if self.isActive, event.keyCode == UInt16(kVK_ANSI_F), shortcutModifiers == .command {
+                self.beginSearchMode()
                 return nil
             }
             if self.isActive,
@@ -3777,7 +3735,7 @@ private final class HistoryPanelShortcutGuideView: NSView {
         let space = L10n.historyPanelShortcutKeySpace
         return [
             [
-                Item(shortcut: "⌘ K", description: L10n.historyPanelShortcutSearch),
+                Item(shortcut: "⌘ F / K", description: L10n.historyPanelShortcutSearch),
                 Item(shortcut: "←  →", description: L10n.historyPanelShortcutSwitchItem),
                 Item(shortcut: "⇧ ←  /  ⇧ →", description: L10n.historyPanelShortcutSwitchFilter),
                 Item(shortcut: "Esc", description: L10n.historyPanelShortcutCancel),
@@ -4105,6 +4063,7 @@ private final class HistoryPanelDeleteButton: NSControl {
 
 private final class HistoryPanelSearchField: NSView, NSTextFieldDelegate {
     var onTextChanged: ((String) -> Void)?
+    var onCancel: (() -> Void)?
     var onClear: (() -> Void)?
     var onEditingStateChanged: ((Bool) -> Void)?
 
@@ -4121,8 +4080,13 @@ private final class HistoryPanelSearchField: NSView, NSTextFieldDelegate {
         didSet { clearButton.updateAccessibilityLabel(clearAccessibilityLabel) }
     }
 
+    var closeAccessibilityLabel = "" {
+        didSet { closeButton.updateAccessibilityLabel(closeAccessibilityLabel) }
+    }
+
     private let textField = NSTextField(string: "")
     private let clearButton = HistoryPanelSearchClearButton()
+    private let closeButton = HistoryPanelSearchClearButton(symbolName: "chevron.right")
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -4150,12 +4114,21 @@ private final class HistoryPanelSearchField: NSView, NSTextFieldDelegate {
         clearButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(clearButton)
 
+        closeButton.target = self
+        closeButton.action = #selector(closeClicked)
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(closeButton)
+
         NSLayoutConstraint.activate([
             textField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             textField.trailingAnchor.constraint(equalTo: clearButton.leadingAnchor, constant: -6),
             textField.centerYAnchor.constraint(equalTo: centerYAnchor),
 
-            clearButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            clearButton.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -4),
+            closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            closeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            closeButton.widthAnchor.constraint(equalToConstant: 20),
+            closeButton.heightAnchor.constraint(equalToConstant: 20),
             clearButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             clearButton.widthAnchor.constraint(equalToConstant: 20),
             clearButton.heightAnchor.constraint(equalToConstant: 20),
@@ -4167,7 +4140,13 @@ private final class HistoryPanelSearchField: NSView, NSTextFieldDelegate {
     }
 
     func focus() {
-        window?.makeFirstResponder(textField)
+        guard let window else { return }
+        // Search is an explicit text-entry action, unlike passive hover browsing.
+        // Activate the menu-bar app and this panel before installing its editor.
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        if let editor = textField.currentEditor(), window.firstResponder === editor { return }
+        window.makeFirstResponder(textField)
     }
 
     func resignFocus() {
@@ -4187,6 +4166,8 @@ private final class HistoryPanelSearchField: NSView, NSTextFieldDelegate {
     func controlTextDidEndEditing(_ obj: Notification) {
         onEditingStateChanged?(false)
     }
+
+    @objc private func closeClicked() { onCancel?() }
 
     @objc private func clearClicked() {
         onClear?()
@@ -4211,14 +4192,16 @@ private final class HistoryPanelSearchClearButton: NSControl {
         didSet { applyAppearance() }
     }
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    init(symbolName: String = "xmark") {
+        super.init(frame: .zero)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
         wantsLayer = true
         layer?.cornerRadius = 10
         layer?.cornerCurve = .continuous
 
         let config = NSImage.SymbolConfiguration(pointSize: 8, weight: .bold)
-        iconView.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?
+        iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
             .withSymbolConfiguration(config)
         iconView.imageScaling = .scaleProportionallyDown
         iconView.translatesAutoresizingMaskIntoConstraints = false
@@ -4265,6 +4248,8 @@ private final class HistoryPanelSearchClearButton: NSControl {
     override func mouseExited(with event: NSEvent) {
         isHovering = false
     }
+
+    override func accessibilityPerformPress() -> Bool { sendAction(action, to: target) }
 
     override func mouseDown(with event: NSEvent) {
         sendAction(action, to: target)
@@ -4403,6 +4388,8 @@ private final class HistoryPanelActionButton: NSControl {
 
     init(symbolName: String, accessibilityLabel: String) {
         super.init(frame: .zero)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
         wantsLayer = true
         layer?.cornerRadius = 14
         layer?.cornerCurve = .continuous
@@ -4445,6 +4432,8 @@ private final class HistoryPanelActionButton: NSControl {
         iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: toolTip)?
             .withSymbolConfiguration(config)
     }
+
+    override func accessibilityPerformPress() -> Bool { sendAction(action, to: target) }
 
     override func mouseDown(with event: NSEvent) {
         sendAction(action, to: target)

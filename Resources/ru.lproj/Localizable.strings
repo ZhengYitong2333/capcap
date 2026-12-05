@@ -783,3 +783,6 @@
 "historyTransparencySystemOverride" = "В системных настройках включено уменьшение прозрачности";
 "screenshotSaving" = "Сохранение снимка экрана";
 "historyCopyFailed" = "Не удалось скопировать этот объект";
+
+"historyPanelSearchAction" = "Поиск в истории буфера обмена · ⌘F";
+"historyPanelCloseSearch" = "Закрыть поиск";

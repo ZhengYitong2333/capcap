@@ -783,3 +783,6 @@
 "historyTransparencySystemOverride" = "La réduction de transparence est activée dans les réglages système";
 "screenshotSaving" = "Enregistrement de la capture";
 "historyCopyFailed" = "Impossible de copier cet élément";
+
+"historyPanelSearchAction" = "Rechercher dans le presse-papiers · ⌘F";
+"historyPanelCloseSearch" = "Fermer la recherche";

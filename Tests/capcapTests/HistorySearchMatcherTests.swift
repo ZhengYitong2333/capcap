@@ -57,6 +57,24 @@ final class HistorySearchMatcherTests: XCTestCase {
         )
     }
 
+    func testChineseURLsAndContentBeyondTheCardPreviewAreSearchable() throws {
+        let text = try textEntry(String(repeating: "预览摘要 ", count: 500) + "完整剪贴板正文 https://example.com/Report/2026")
+        XCTAssertTrue(HistorySearchMatcher.matches(text, query: "剪贴板正文", scope: .text))
+        XCTAssertTrue(HistorySearchMatcher.matches(text, query: "example.com/report", scope: .colorsAndText))
+        XCTAssertTrue(HistorySearchMatcher.matches(try textEntry("ＡＢＣ１２３"), query: "abc123", scope: .text))
+        XCTAssertFalse(HistorySearchMatcher.matches(text, query: "没有这段内容", scope: .text))
+    }
+
+    func testFileNamesAndPathsAreSearchableWithoutReadingSourceFile() {
+        let files = HistoryFileReferences(references: [.init(url: directoryURL.appendingPathComponent("季度总结.pdf"))])
+        let entry = HistoryEntry(fileURL: directoryURL.appendingPathComponent("entry.fileref"),
+                                 createdAt: Date(), kind: .files(files), cloudURL: nil)
+        XCTAssertTrue(HistorySearchMatcher.matches(entry, query: "季度总结", scope: .files))
+        XCTAssertTrue(HistorySearchMatcher.matches(entry, query: "PDF", scope: .colorsAndText))
+        XCTAssertTrue(HistorySearchMatcher.matches(entry, query: directoryURL.lastPathComponent, scope: .files))
+        XCTAssertFalse(HistorySearchMatcher.matches(entry, query: "总结", scope: .text))
+    }
+
     private func textEntry(_ value: String) throws -> HistoryEntry {
         let url = directoryURL.appendingPathComponent("\(UUID().uuidString).txt")
         try value.write(to: url, atomically: true, encoding: .utf8)

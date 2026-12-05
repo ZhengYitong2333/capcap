@@ -783,3 +783,6 @@
 "historyTransparencySystemOverride" = "Giảm độ trong suốt đang bật trong cài đặt hệ thống";
 "screenshotSaving" = "Đang lưu ảnh chụp màn hình";
 "historyCopyFailed" = "Không thể sao chép mục này";
+
+"historyPanelSearchAction" = "Tìm trong lịch sử bảng nhớ tạm · ⌘F";
+"historyPanelCloseSearch" = "Đóng tìm kiếm";

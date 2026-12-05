@@ -783,3 +783,6 @@
 "historyTransparencySystemOverride" = "系統已開啟減少透明度";
 "screenshotSaving" = "正在儲存截圖";
 "historyCopyFailed" = "無法複製此項目";
+
+"historyPanelSearchAction" = "搜尋剪貼簿歷史 · ⌘F";
+"historyPanelCloseSearch" = "結束搜尋";

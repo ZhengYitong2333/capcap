@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.29] - 2026-12-05
+
+### Added
+- Add a visible clipboard history search button and Command-F shortcut, retaining Command-K
+- Integrate continuous scrolling screenshots, automatic/manual scrolling controls, Escape cancellation, fullscreen editing, and eight-handle cropping
+
+### Fixed
+- Keep keyboard focus while entering a history search, including when opening the panel from a background app
+- Preserve search input when moving the pointer and keep the history strip open while editing
+- Render editor toolbar icons sharply on 1× displays and resize the long-image viewport with the toolbar
+
+### Changed
+- Publish search and scroll-editor improvements together while preserving this fork's history strip, Command-tap copy, and personal update source
+
 ## [1.7.28] - 2026-12-01
 
 ### Fixed

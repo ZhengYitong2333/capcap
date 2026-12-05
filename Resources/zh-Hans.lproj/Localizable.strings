@@ -783,3 +783,6 @@
 "historyTransparencySystemOverride" = "系统已开启减少透明度";
 "screenshotSaving" = "正在保存截图";
 "historyCopyFailed" = "无法复制此项目";
+
+"historyPanelSearchAction" = "搜索剪贴板历史 · ⌘F";
+"historyPanelCloseSearch" = "退出搜索";

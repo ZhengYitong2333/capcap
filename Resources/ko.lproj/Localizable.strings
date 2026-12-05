@@ -783,3 +783,6 @@
 "historyTransparencySystemOverride" = "시스템 설정에서 투명도 줄이기가 켜져 있음";
 "screenshotSaving" = "스크린샷 저장 중";
 "historyCopyFailed" = "이 항목을 복사할 수 없음";
+
+"historyPanelSearchAction" = "클립보드 기록 검색 · ⌘F";
+"historyPanelCloseSearch" = "검색 닫기";

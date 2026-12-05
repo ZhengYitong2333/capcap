@@ -2,6 +2,18 @@ import XCTest
 @testable import capcap
 
 final class UpdateCheckerTests: XCTestCase {
+    func testPersonalReleaseUpdatesFromPreviousFeatureVersion() {
+        XCTAssertEqual(UpdateChecker.repository, "ZhengYitong2333/capcap")
+        let latest = UpdateChecker.normalizeVersion("release-v1.7.29")
+        XCTAssertEqual(latest, "1.7.29")
+        XCTAssertTrue(UpdateChecker.shouldOfferRelease(
+            latestVersion: latest, currentVersion: "1.7.28", manual: false, isDebugBuild: false
+        ))
+        XCTAssertFalse(UpdateChecker.shouldOfferRelease(
+            latestVersion: "1.7.28", currentVersion: latest, manual: true, isDebugBuild: false
+        ))
+    }
+
     func testManualDebugCheckOffersLatestReleaseRegardlessOfVersionNumber() {
         for latest in ["1.7.15", "1.7.16", "1.7.17"] {
             XCTAssertTrue(UpdateChecker.shouldOfferRelease(

@@ -349,6 +349,8 @@ enum L10n {
     static var historyPanelSearchColorsAndText: String { s("historyPanelSearchColorsAndText") }
     static var historyPanelSearchColors: String { s("historyPanelSearchColors") }
     static var historyPanelSearchText: String { s("historyPanelSearchText") }
+    static var historyPanelSearchAction: String { s("historyPanelSearchAction") }
+    static var historyPanelCloseSearch: String { s("historyPanelCloseSearch") }
     static var historyPanelClearSearch: String { s("historyPanelClearSearch") }
     static var historyPanelSearchNoResults: String { s("historyPanelSearchNoResults") }
     static var historyPreviewTextSaveFailed: String { s("historyPreviewTextSaveFailed") }

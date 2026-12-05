@@ -783,3 +783,6 @@
 "historyTransparencySystemOverride" = "Reduce transparency is enabled in system settings";
 "screenshotSaving" = "Saving screenshot";
 "historyCopyFailed" = "Could not copy this item";
+
+"historyPanelSearchAction" = "Search clipboard history · ⌘F";
+"historyPanelCloseSearch" = "Close search";

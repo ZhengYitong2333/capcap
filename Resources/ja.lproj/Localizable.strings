@@ -783,3 +783,6 @@
 "historyTransparencySystemOverride" = "システム設定で透明度を下げるが有効です";
 "screenshotSaving" = "スクリーンショットを保存中";
 "historyCopyFailed" = "この項目をコピーできません";
+
+"historyPanelSearchAction" = "クリップボード履歴を検索 · ⌘F";
+"historyPanelCloseSearch" = "検索を閉じる";
