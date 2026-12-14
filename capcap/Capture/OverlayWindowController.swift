@@ -752,6 +752,8 @@ class OverlayWindowController {
         }
 
         escLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+            // A focused pin owns its keystrokes, even with an overlay on another display.
+            if (event.window ?? NSApp.keyWindow) is PinWindow { return event }
             if self?.editController?.handleScrollCaptureKeyEvent(event) == true { return nil }
             guard event.type == .keyDown else { return event }
             if self?.editController?.handleWindowCaptureWaitKeyDown(event) == true { return nil }
@@ -789,7 +791,8 @@ class OverlayWindowController {
                 if self?.colorSamplerActiveProvider() == true {
                     return event
                 }
-                self?.cancel()
+                if let target = event.window, self?.windows.contains(target) != true { return event }
+                if !event.isARepeat { self?.cancel() }
                 return nil
             }
             if self?.cycleSelectionAspectRatioFromKeyboard(for: event) == true {
@@ -827,7 +830,7 @@ class OverlayWindowController {
             if event.keyCode == 53 {
                 guard self?.colorSamplerActiveProvider() != true else { return }
                 if self?.editController?.cancelCrop() == true { return }
-                self?.cancel()
+                if !event.isARepeat { self?.cancel() }
             }
         }
         // The overlay is a non-activating panel, so keyboard events routed
@@ -845,6 +848,7 @@ class OverlayWindowController {
             self?.refreshMagnifierLensPanelContent()
         }
         rightMouseLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] event in
+            if event.window is PinWindow { return event }
             if self?.editController?.isTextEditing == true {
                 return event
             }

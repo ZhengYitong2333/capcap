@@ -213,7 +213,7 @@ enum L10n {
     static var pinFromClipboardTextHint: String { s("pinFromClipboardTextHint") }
     static var pinToolbarClose: String { s("pinToolbarClose") }
     static var pinToolbarCopy: String { s("pinToolbarCopy") }
-    static var pinToolbarDrag: String { s("pinToolbarDrag") }
+    static var pinResetZoom: String { s("pinResetZoom") }
     static var pinToolbarEdit: String { s("pinToolbarEdit") }
     static var pinToolbarEditText: String { s("pinToolbarEditText") }
 
@@ -362,12 +362,14 @@ enum L10n {
     static var historyPreviewQRCodeTitle: String { s("historyPreviewQRCodeTitle") }
     static var historyPanelCopyHint: String { s("historyPanelCopyHint") }
     static var historyPanelCopyDragHint: String { s("historyPanelCopyDragHint") }
+    static var historyPanelImageHint: String { s("historyPanelImageHint") }
     static var historyPanelCopyMarkdownLink: String { s("historyPanelCopyMarkdownLink") }
     static var historyPanelCopyPlainLink: String { s("historyPanelCopyPlainLink") }
     static var historyPanelEmpty: String { s("historyPanelEmpty") }
     static var historyPanelShortcutGuide: String { s("historyPanelShortcutGuide") }
     static var historyPanelShortcutGuideHide: String { s("historyPanelShortcutGuideHide") }
     static var historyPanelShortcutKeyClick: String { s("historyPanelShortcutKeyClick") }
+    static var historyPanelShortcutKeyDoubleClick: String { s("historyPanelShortcutKeyDoubleClick") }
     static var historyPanelShortcutKeyDrag: String { s("historyPanelShortcutKeyDrag") }
     static var historyPanelShortcutKeySpace: String { s("historyPanelShortcutKeySpace") }
     static var historyPanelShortcutSearch: String { s("historyPanelShortcutSearch") }

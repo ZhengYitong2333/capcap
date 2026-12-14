@@ -4,6 +4,100 @@ import XCTest
 
 @MainActor
 final class OverlayPresentationTests: XCTestCase {
+    func testEscapeDiscardsEditedSelectionWithoutSuspending() throws {
+        _ = NSApplication.shared
+        let provider = ControlledScreenSnapshotProvider()
+        var cancellationCount = 0
+        let overlay = OverlayWindowController(
+            snapshotProvider: provider,
+            onSuspend: { _ in XCTFail("Escape must not leave a resumable draft") },
+            onComplete: { image in
+                XCTAssertNil(image)
+                cancellationCount += 1
+            }
+        )
+        defer { overlay.cancel() }
+        overlay.activate()
+        let view = try XCTUnwrap(overlay.activeSelectionViews.first)
+        let window = try XCTUnwrap(view.window)
+        let screen = try XCTUnwrap(window.screen)
+        let displayID = try XCTUnwrap(screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID)
+        let snapshot = makeImage()
+        provider.emit(.image(displayID: displayID, image: snapshot))
+        drainMainRunLoop()
+        let rect = selectionRect(in: view)
+        overlay.selectionDidComplete(rect: rect, inView: view, isWindowSelection: false, windowID: nil)
+
+        func canvas(in view: NSView) -> EditCanvasView? {
+            if let canvas = view as? EditCanvasView { return canvas }
+            return view.subviews.lazy.compactMap { canvas(in: $0) }.first
+        }
+        XCTAssertTrue(try XCTUnwrap(canvas(in: view)).insertEmoji("✅"))
+        NSApp.sendEvent(try escapeEvent(in: window))
+        XCTAssertTrue(overlay.isCaptureSessionEnded)
+        XCTAssertEqual(cancellationCount, 1)
+    }
+
+    func testPinRightClickReachesThePinWithoutCancellingCapture() throws {
+        _ = NSApplication.shared
+        let overlay = OverlayWindowController(snapshotProvider: ControlledScreenSnapshotProvider()) { _ in }
+        overlay.activate()
+        defer { overlay.cancel() }
+        // Record delivery without opening a blocking context menu in the test.
+        final class RightClickView: NSView {
+            var received = false
+            override func rightMouseDown(with event: NSEvent) { received = true }
+        }
+        let pin = PinWindow(contentRect: NSRect(x: 100, y: 120, width: 320, height: 180),
+                            styleMask: .borderless, backing: .buffered, defer: false)
+        let view = RightClickView(frame: pin.contentView!.bounds)
+        pin.contentView = view
+        pin.makeKeyAndOrderFront(nil)
+        defer { pin.dismiss() }
+        NSApp.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+            with: .rightMouseDown, location: NSPoint(x: 80, y: 80), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: pin.windowNumber,
+            context: nil, eventNumber: 1, clickCount: 1, pressure: 1
+        )))
+        XCTAssertTrue(view.received)
+        XCTAssertFalse(overlay.isCaptureSessionEnded)
+    }
+
+    func testEscapeClosesOnlyTargetedPinWhileCaptureIsOpen() throws {
+        _ = NSApplication.shared
+        let image = NSImage(cgImage: makeImage(), size: NSSize(width: 320, height: 180))
+        let overlay = OverlayWindowController(
+            presetImage: image, presetSource: .finder,
+            onSuspend: { _ in XCTFail("Escape must not suspend the editor") },
+            onComplete: { XCTAssertNil($0) }
+        )
+        overlay.activate()
+        defer { overlay.cancel() }
+        let editor = try XCTUnwrap(overlay.activeSelectionViews.first { $0.window?.isVisible == true }?.window)
+        func makePin() throws -> PinWindow {
+            let existing = Set(NSApp.windows)
+            PinLauncher.pin(image: image, saveToHistory: false)
+            return try XCTUnwrap(NSApp.windows.first { $0 is PinWindow && !existing.contains($0) } as? PinWindow)
+        }
+        let first = try makePin()
+        defer { first.dismiss() }
+        let second = try makePin()
+        defer { second.dismiss() }
+        XCTAssertFalse(first === second)
+        first.makeKeyAndOrderFront(nil)
+        NSApp.sendEvent(try escapeEvent(in: first))
+        XCTAssertFalse(first.isVisible)
+        second.makeKeyAndOrderFront(nil)
+        NSApp.sendEvent(try escapeEvent(in: second, isRepeat: true))
+        XCTAssertTrue(second.isVisible)
+        XCTAssertFalse(overlay.isCaptureSessionEnded)
+
+        editor.makeKeyAndOrderFront(nil)
+        NSApp.sendEvent(try escapeEvent(in: editor))
+        XCTAssertTrue(overlay.isCaptureSessionEnded)
+        XCTAssertTrue(second.isVisible)
+    }
+
     func testResumingSuspendedSelectionRestoresFrozenDesktopAcrossRepeatedSuspends() throws {
         _ = NSApplication.shared
         let provider = ControlledScreenSnapshotProvider()
@@ -931,23 +1025,8 @@ final class OverlayPresentationTests: XCTestCase {
             completionCount += 1
         }
         controller.activate()
-        let windowNumber = try XCTUnwrap(controller.activeSelectionViews.first?.window?.windowNumber)
-        let escape = try XCTUnwrap(
-            NSEvent.keyEvent(
-                with: .keyDown,
-                location: .zero,
-                modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: windowNumber,
-                context: nil,
-                characters: "\u{1B}",
-                charactersIgnoringModifiers: "\u{1B}",
-                isARepeat: false,
-                keyCode: 53
-            )
-        )
-
-        NSApp.sendEvent(escape)
+        let window = try XCTUnwrap(controller.activeSelectionViews.first?.window)
+        NSApp.sendEvent(try escapeEvent(in: window))
         drainMainRunLoop()
 
         XCTAssertTrue(controller.isCaptureSessionEnded)
@@ -967,23 +1046,8 @@ final class OverlayPresentationTests: XCTestCase {
         }
         defer { controller.cancel() }
         controller.activate()
-        let windowNumber = try XCTUnwrap(controller.activeSelectionViews.first?.window?.windowNumber)
-        let escape = try XCTUnwrap(
-            NSEvent.keyEvent(
-                with: .keyDown,
-                location: .zero,
-                modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: windowNumber,
-                context: nil,
-                characters: "\u{1B}",
-                charactersIgnoringModifiers: "\u{1B}",
-                isARepeat: false,
-                keyCode: 53
-            )
-        )
-
-        NSApp.sendEvent(escape)
+        let window = try XCTUnwrap(controller.activeSelectionViews.first?.window)
+        NSApp.sendEvent(try escapeEvent(in: window))
         drainMainRunLoop()
 
         XCTAssertFalse(controller.isCaptureSessionEnded)
@@ -1124,6 +1188,15 @@ final class OverlayPresentationTests: XCTestCase {
         ))
         XCTAssertFalse(panel.hasPresentedSurface(for: screen))
         panel.close()
+    }
+
+    private func escapeEvent(in window: NSWindow, isRepeat: Bool = false) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil,
+            characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: isRepeat, keyCode: 53
+        ))
     }
 
     private func selectionRect(in view: SelectionView) -> NSRect {

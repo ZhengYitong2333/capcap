@@ -4,6 +4,68 @@ import XCTest
 
 @MainActor
 final class HistoryInteractionStateTests: XCTestCase {
+    func testImageSingleClickCopiesOnceAfterDoubleClickInterval() async {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let clicks = HistoryImageClickHandler(clipboard: .init(pasteboard: board))
+        let copied = expectation(description: "Image copied once")
+        clicks.mouseDown(clickCount: 1)
+        clicks.click(on: URL(fileURLWithPath: "/tmp/first.png"), copy: { copied.fulfill() },
+                     pin: { XCTFail("Single click pinned an image") })
+        XCTAssertTrue(clicks.isWaitingForSecondClick)
+        await fulfillment(of: [copied], timeout: NSEvent.doubleClickInterval + 1)
+        XCTAssertFalse(clicks.isWaitingForSecondClick)
+    }
+
+    func testSecondPressStopsCopyEvenWhenHeldAndOnlyReleasePins() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let clicks = HistoryImageClickHandler(clipboard: .init(pasteboard: board))
+        let url = URL(fileURLWithPath: "/tmp/first.png")
+        var actions: [String] = []
+        func release() {
+            clicks.click(on: url, copy: { actions.append("copy") }, pin: { actions.append("pin") })
+        }
+        clicks.mouseDown(clickCount: 1)
+        release()
+        clicks.mouseDown(clickCount: 2)
+        try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval + 0.1))
+        XCTAssertEqual(actions, [])
+        release()
+        XCTAssertEqual(actions, ["pin"])
+        XCTAssertFalse(clicks.isWaitingForSecondClick)
+    }
+
+    func testReusedCardAndCancelledClickCannotPinAnotherImage() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let clicks = HistoryImageClickHandler(clipboard: .init(pasteboard: board))
+        let first = URL(fileURLWithPath: "/tmp/first.png")
+        let second = URL(fileURLWithPath: "/tmp/second.png")
+        for url in [first, second] {
+            clicks.mouseDown(clickCount: 1)
+            clicks.click(on: first, copy: { XCTFail() }, pin: { XCTFail() })
+            if url == first { clicks.cancel() }
+            clicks.mouseDown(clickCount: 2)
+            clicks.click(on: url, copy: { XCTFail() }, pin: { XCTFail() })
+            XCTAssertTrue(clicks.isWaitingForSecondClick)
+            clicks.cancel()
+        }
+    }
+
+    func testExternalCopyDuringDoubleClickIntervalWins() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let clicks = HistoryImageClickHandler(clipboard: .init(pasteboard: board))
+        clicks.mouseDown(clickCount: 1)
+        clicks.click(on: URL(fileURLWithPath: "/tmp/first.png"), copy: { XCTFail() }, pin: { XCTFail() })
+        board.clearContents()
+        board.setString("new", forType: .string)
+        try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval + 0.1))
+        XCTAssertFalse(clicks.isWaitingForSecondClick)
+        XCTAssertEqual(board.string(forType: .string), "new")
+    }
+
     func testPanelsShareFilterAndNewPanelsInheritIt() {
         _ = NSApplication.shared
         let memory = HistoryFilterState()

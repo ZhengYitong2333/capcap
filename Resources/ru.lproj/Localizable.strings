@@ -64,7 +64,7 @@
 "pinFromClipboardTextHint" = "Текст из буфера закреплен, дважды щелкните для редактирования";
 "pinToolbarClose" = "Закрыть закрепленное изображение";
 "pinToolbarCopy" = "Копировать закрепленное изображение";
-"pinToolbarDrag" = "Перетащить закрепленное изображение";
+"pinResetZoom" = "Сбросить масштаб";
 "pinToolbarEdit" = "Редактировать закрепленное изображение";
 "pinToolbarEditText" = "Редактировать текст";
 
@@ -168,12 +168,14 @@
 "historyPreviewQRCodeTitle" = "QR-код текста";
 "historyPanelCopyHint" = "Нажмите для копирования";
 "historyPanelCopyDragHint" = "Нажмите для копирования · перетащите в приложение";
+"historyPanelImageHint" = "Щелчок — копировать · Двойной — закрепить · Перетащите в приложение";
 "historyPanelCopyMarkdownLink" = "Скопировать MD-ссылку";
 "historyPanelCopyPlainLink" = "Скопировать обычную ссылку";
 "historyPanelEmpty" = "История пуста";
 "historyPanelShortcutGuide" = "Сочетания клавиш";
 "historyPanelShortcutGuideHide" = "Вернуться к истории";
 "historyPanelShortcutKeyClick" = "Щелчок";
+"historyPanelShortcutKeyDoubleClick" = "Двойной клик";
 "historyPanelShortcutKeyDrag" = "Перетянуть";
 "historyPanelShortcutKeySpace" = "Пробел";
 "historyPanelShortcutSearch" = "Открыть или закрыть поиск";

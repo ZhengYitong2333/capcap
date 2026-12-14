@@ -64,7 +64,7 @@
 "pinFromClipboardTextHint" = "已钉起剪贴板文本，双击可编辑";
 "pinToolbarClose" = "关闭钉图";
 "pinToolbarCopy" = "复制钉图";
-"pinToolbarDrag" = "拖拽钉图";
+"pinResetZoom" = "恢复初始大小";
 "pinToolbarEdit" = "编辑钉图";
 "pinToolbarEditText" = "编辑文字";
 
@@ -168,12 +168,14 @@
 "historyPreviewQRCodeTitle" = "文本二维码";
 "historyPanelCopyHint" = "点击复制";
 "historyPanelCopyDragHint" = "点击复制 · 拖拽到应用";
+"historyPanelImageHint" = "单击复制 · 双击固定到桌面 · 拖拽到应用";
 "historyPanelCopyMarkdownLink" = "复制 MD 链接";
 "historyPanelCopyPlainLink" = "复制普通链接";
 "historyPanelEmpty" = "暂无历史";
 "historyPanelShortcutGuide" = "快捷键说明";
 "historyPanelShortcutGuideHide" = "返回历史";
 "historyPanelShortcutKeyClick" = "单击";
+"historyPanelShortcutKeyDoubleClick" = "双击";
 "historyPanelShortcutKeyDrag" = "拖拽";
 "historyPanelShortcutKeySpace" = "空格";
 "historyPanelShortcutSearch" = "搜索或关闭搜索";

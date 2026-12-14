@@ -4,13 +4,13 @@ import XCTest
 final class UpdateCheckerTests: XCTestCase {
     func testPersonalReleaseUpdatesFromPreviousFeatureVersion() {
         XCTAssertEqual(UpdateChecker.repository, "ZhengYitong2333/capcap")
-        let latest = UpdateChecker.normalizeVersion("release-v1.7.29")
-        XCTAssertEqual(latest, "1.7.29")
+        let latest = UpdateChecker.normalizeVersion("release-v1.7.30")
+        XCTAssertEqual(latest, "1.7.30")
         XCTAssertTrue(UpdateChecker.shouldOfferRelease(
-            latestVersion: latest, currentVersion: "1.7.28", manual: false, isDebugBuild: false
+            latestVersion: latest, currentVersion: "1.7.29", manual: false, isDebugBuild: false
         ))
         XCTAssertFalse(UpdateChecker.shouldOfferRelease(
-            latestVersion: "1.7.28", currentVersion: latest, manual: true, isDebugBuild: false
+            latestVersion: "1.7.29", currentVersion: latest, manual: true, isDebugBuild: false
         ))
     }
 

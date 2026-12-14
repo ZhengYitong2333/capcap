@@ -64,7 +64,7 @@
 "pinFromClipboardTextHint" = "Texte du presse-papiers épinglé, double-cliquez pour modifier";
 "pinToolbarClose" = "Fermer l'image épinglée";
 "pinToolbarCopy" = "Copier l'image épinglée";
-"pinToolbarDrag" = "Faire glisser l'image épinglée";
+"pinResetZoom" = "Réinitialiser le zoom";
 "pinToolbarEdit" = "Modifier l'image épinglée";
 "pinToolbarEditText" = "Modifier le texte";
 
@@ -168,12 +168,14 @@
 "historyPreviewQRCodeTitle" = "Code QR du texte";
 "historyPanelCopyHint" = "Cliquez pour copier";
 "historyPanelCopyDragHint" = "Cliquez pour copier · faites glisser vers une app";
+"historyPanelImageHint" = "Clic pour copier · Double-clic pour épingler · Glisser vers une app";
 "historyPanelCopyMarkdownLink" = "Copier le lien MD";
 "historyPanelCopyPlainLink" = "Copier l'URL simple";
 "historyPanelEmpty" = "Aucun historique";
 "historyPanelShortcutGuide" = "Raccourcis clavier";
 "historyPanelShortcutGuideHide" = "Retour à l’historique";
 "historyPanelShortcutKeyClick" = "Cliquer";
+"historyPanelShortcutKeyDoubleClick" = "Double-clic";
 "historyPanelShortcutKeyDrag" = "Glisser";
 "historyPanelShortcutKeySpace" = "Espace";
 "historyPanelShortcutSearch" = "Rechercher ou fermer la recherche";

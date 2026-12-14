@@ -64,7 +64,7 @@
 "pinFromClipboardTextHint" = "Đã ghim văn bản từ clipboard, bấm đúp để sửa";
 "pinToolbarClose" = "Đóng ảnh đã ghim";
 "pinToolbarCopy" = "Sao chép ảnh đã ghim";
-"pinToolbarDrag" = "Kéo ảnh đã ghim";
+"pinResetZoom" = "Đặt lại mức thu phóng";
 "pinToolbarEdit" = "Sửa ảnh đã ghim";
 "pinToolbarEditText" = "Sửa văn bản";
 
@@ -168,12 +168,14 @@
 "historyPreviewQRCodeTitle" = "Mã QR văn bản";
 "historyPanelCopyHint" = "Nhấp để sao chép";
 "historyPanelCopyDragHint" = "Nhấp để sao chép · kéo vào ứng dụng";
+"historyPanelImageHint" = "Nhấp để sao chép · Nhấp đúp để ghim · Kéo vào ứng dụng";
 "historyPanelCopyMarkdownLink" = "Sao chép liên kết MD";
 "historyPanelCopyPlainLink" = "Sao chép liên kết thường";
 "historyPanelEmpty" = "Chưa có lịch sử";
 "historyPanelShortcutGuide" = "Phím tắt";
 "historyPanelShortcutGuideHide" = "Quay lại lịch sử";
 "historyPanelShortcutKeyClick" = "Nhấp";
+"historyPanelShortcutKeyDoubleClick" = "Nhấp đúp";
 "historyPanelShortcutKeyDrag" = "Kéo";
 "historyPanelShortcutKeySpace" = "Phím cách";
 "historyPanelShortcutSearch" = "Mở hoặc đóng tìm kiếm";

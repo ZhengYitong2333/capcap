@@ -483,7 +483,7 @@ private final class HistoryNotchWindowController: NSWindowController, HistoryHov
         guard let window else { return }
         if !moved && !needsActiveSampling { return }
         if rootView.isExpanded {
-            if isLocked || rootView.isEditingSearch {
+            if isLocked || rootView.isEditingSearch || rootView.isWaitingForSecondClick {
                 cancelCollapse()
                 if moved { rootView.syncHoverStateWithCurrentMouse(at: mouse) }
                 return
@@ -698,6 +698,7 @@ private final class HistoryNotchRootView: NSView {
     private let countQueue = DispatchQueue(label: "capcap.historyNotchCount", qos: .utility)
 
     var isEditingSearch: Bool { contentView.isEditingSearch }
+    var isWaitingForSecondClick: Bool { contentView.isWaitingForSecondClick }
     private(set) var isExpanded = false
     private var currentSize = HistoryNotchGeometry.geometry(for: NSScreen.main).collapsedSize
     private var countGeneration = 0
@@ -1518,7 +1519,10 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
     private var isAppendingPage = false
     private var selectedEntryIDs: [String] = []
     private var lastSelectionAnchorID: String?
-    private var copySession = UUID()
+    private let imageClicks = HistoryImageClickHandler()
+    private var copySession = UUID() {
+        didSet { imageClicks.cancel() }
+    }
     private var isActive = false
     private var isReloading = false
     private var hasLoadedEntries = false
@@ -1846,7 +1850,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
         filterScrollView.contentDidChange()
         for tile in visibleCollectionTiles {
             tile.refreshFavoriteState()
-            tile.refreshKindHeader()
+            tile.refreshLocalizedLabels()
         }
         updateDeleteButtonPresentation()
         infoButton.updateAccessibilityLabel(
@@ -2106,6 +2110,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
     }
 
     var isEditingSearch: Bool { isSearchInputActive && window?.isKeyWindow == true }
+    var isWaitingForSecondClick: Bool { imageClicks.isWaitingForSecondClick }
 
     private func setSearchInputActive(_ active: Bool) {
         let nextValue = isSearchMode && active
@@ -2544,8 +2549,24 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
             return
         }
 
-        let tileID = entryID(tile.entry)
-        if case .files = tile.entry.kind {
+        let entry = tile.entry
+        if case .image = entry.kind {
+            guard event.clickCount <= 2 else { return }
+            let selection = selectedEntryIDs.contains(entryID(entry)) ? selectedImageEntries() : []
+            imageClicks.click(on: entry.fileURL) { [weak self] in
+                guard let self else { return }
+                if !selection.isEmpty,
+                   HistoryPanelEntryActions.copyImages(selection, feedback: ToastWindow.Context(view: self)) {
+                    self.onRequestDismiss?()
+                } else {
+                    self.copyEntry(entry)
+                }
+            } pin: {
+                pinImage(entry)
+            }
+            return
+        }
+        if case .files = entry.kind {
             let session = copySession
             HistoryPanelEntryActions.copyFiles(dragEntries(for: tile), feedback: ToastWindow.Context(view: self)) { [weak self, weak tile] outcome in
                 tile?.refreshFileAvailability()
@@ -2553,17 +2574,24 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
             }
             return
         }
-        if hasSelection, selectedEntryIDs.contains(tileID) {
-            if case .image = tile.entry.kind,
-               HistoryPanelEntryActions.copyImages(selectedImageEntries(), feedback: ToastWindow.Context(view: self)) {
-                onRequestDismiss?()
-            } else {
-                copyEntry(tile.entry)
-            }
-            return
-        }
 
-        copyEntry(tile.entry)
+        copyEntry(entry)
+    }
+
+    private func pinImage(_ entry: HistoryEntry) {
+        let session = copySession
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let image = HistoryManager.shared.image(for: entry)
+            DispatchQueue.main.async {
+                guard let self, self.isActive, self.copySession == session else { return }
+                guard let image, image.size.width > 0, image.size.height > 0 else {
+                    ToastWindow.Context(view: self).show(L10n.historyPanelSourceUnavailable)
+                    return
+                }
+                self.onRequestDismiss?()
+                PinLauncher.pin(image: image, saveToHistory: false)
+            }
+        }
     }
 
     private func copyEntry(_ entry: HistoryEntry) {
@@ -2910,6 +2938,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
             guard let self else { return event }
             guard event.window === self.window else { return event }
             if event.type == .leftMouseDown || event.type == .rightMouseDown {
+                self.imageClicks.mouseDown(clickCount: event.type == .leftMouseDown ? event.clickCount : 0)
                 self.cancelHoverPreview()
                 let point = self.searchField.convert(event.locationInWindow, from: nil)
                 if !self.searchField.bounds.contains(point) { self.transitionSearchInputToResults() }
@@ -2922,6 +2951,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
                 return event
             }
 
+            self.imageClicks.cancel()
             let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             let shortcutModifiers = modifiers.intersection([.command, .control, .option, .shift])
             if self.isActive,
@@ -3014,6 +3044,7 @@ final class HistoryPanelContentView: NSView, NSCollectionViewDataSource, NSColle
     }
 
     private func presentPreview(startingAt entry: HistoryEntry) {
+        imageClicks.cancel()
         cancelHoverPreview()
         guard let kind = previewKind(for: entry) else { return }
         if case .files = entry.kind {
@@ -3747,6 +3778,7 @@ private final class HistoryPanelShortcutGuideView: NSView {
             ],
             [
                 Item(shortcut: click, description: L10n.historyPanelShortcutCopyItem),
+                Item(shortcut: L10n.historyPanelShortcutKeyDoubleClick, description: L10n.historyPanelShortcutPinImage),
                 Item(shortcut: drag, description: L10n.historyPanelShortcutDragItem),
                 Item(shortcut: space, description: L10n.historyPanelShortcutOpenPreview),
             ],
@@ -4891,14 +4923,10 @@ private final class HistoryPanelTileView: NSView, NSDraggingSource {
         textPreviewLabel.ignoresHitTesting = true
         addSubview(textPreviewLabel)
 
-        let overlayHint = Self.overlayHint(for: entry, supportsDrag: supportsDrag)
-        overlayLabel.stringValue = overlayHint
-        overlayLabel.isHidden = overlayHint.isEmpty
         overlayLabel.font = NSFont.systemFont(ofSize: presentation == .dialog ? 13 : 12, weight: .bold)
         overlayLabel.textColor = .white
         overlayLabel.alignment = .center
         overlayLabel.horizontalInset = 10
-        overlayLabel.verticalInset = 8
         overlayLabel.lineBreakMode = .byWordWrapping
         overlayLabel.ignoresHitTesting = true
         overlayLabel.alphaValue = 0
@@ -5140,7 +5168,7 @@ private final class HistoryPanelTileView: NSView, NSDraggingSource {
         fileDragGeneration += 1
         lastFilePreviewRefresh = .distantPast
         self.entry = entry
-        refreshKindHeader()
+        refreshLocalizedLabels()
         previewLoadState = .idle
 
         imageView.image = nil
@@ -5156,9 +5184,6 @@ private final class HistoryPanelTileView: NSView, NSDraggingSource {
         if case .files = entry.kind { metadataWeight = .semibold } else { metadataWeight = .regular }
         metaLabel.font = .monospacedDigitSystemFont(ofSize: presentation == .dialog ? 12 : 9.5, weight: metadataWeight)
 
-        let overlayHint = Self.overlayHint(for: entry, supportsDrag: supportsDrag)
-        overlayLabel.stringValue = overlayHint
-        overlayLabel.isHidden = overlayHint.isEmpty
         overlayLabel.alphaValue = 0
 
         cloudBadgeView.isHidden = entry.cloudURL == nil
@@ -5210,7 +5235,7 @@ private final class HistoryPanelTileView: NSView, NSDraggingSource {
         needsLayout = true
     }
 
-    func refreshKindHeader() {
+    func refreshLocalizedLabels() {
         let kind: HistoryPanelFilter
         switch entry.kind {
         case .image: kind = entry.fileURL.pathExtension.lowercased() == "gif" ? .gif : .screenshots
@@ -5221,6 +5246,11 @@ private final class HistoryPanelTileView: NSView, NSDraggingSource {
         }
         kindHeader.stringValue = kind.title
         kindHeader.layer?.backgroundColor = kind.tint.withAlphaComponent(0.42).cgColor
+        // The three image actions also need to fit the shortest card.
+        overlayLabel.verticalInset = kind == .screenshots || kind == .gif ? 0 : 8
+        let hint = Self.overlayHint(for: entry, supportsDrag: supportsDrag)
+        overlayLabel.stringValue = hint
+        overlayLabel.isHidden = hint.isEmpty
     }
 
     func prepareForCollectionReuse() {
@@ -5458,7 +5488,12 @@ private final class HistoryPanelTileView: NSView, NSDraggingSource {
             return L10n.historyPanelSourceUnavailableHint
         }
         guard supportsDrag else { return L10n.historyPanelCopyHint }
-        return L10n.historyPanelCopyDragHint.replacingOccurrences(of: " · ", with: "\n")
+        let hint = if case .image = entry.kind {
+            L10n.historyPanelImageHint
+        } else {
+            L10n.historyPanelCopyDragHint
+        }
+        return hint.replacingOccurrences(of: " · ", with: "\n")
     }
 
     override func mouseUp(with event: NSEvent) {

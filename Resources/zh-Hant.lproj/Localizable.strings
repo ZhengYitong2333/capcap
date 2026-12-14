@@ -64,7 +64,7 @@
 "pinFromClipboardTextHint" = "已釘選剪貼簿文字，雙擊可編輯";
 "pinToolbarClose" = "關閉釘圖";
 "pinToolbarCopy" = "複製釘圖";
-"pinToolbarDrag" = "拖曳釘圖";
+"pinResetZoom" = "回復初始大小";
 "pinToolbarEdit" = "編輯釘圖";
 "pinToolbarEditText" = "編輯文字";
 
@@ -168,12 +168,14 @@
 "historyPreviewQRCodeTitle" = "文字二維碼";
 "historyPanelCopyHint" = "點選複製";
 "historyPanelCopyDragHint" = "點選複製 · 拖曳到應用";
+"historyPanelImageHint" = "按一下複製 · 按兩下釘選到桌面 · 拖曳到應用程式";
 "historyPanelCopyMarkdownLink" = "複製 MD 連結";
 "historyPanelCopyPlainLink" = "複製純網址";
 "historyPanelEmpty" = "尚無歷史";
 "historyPanelShortcutGuide" = "快速鍵說明";
 "historyPanelShortcutGuideHide" = "返回歷史";
 "historyPanelShortcutKeyClick" = "按一下";
+"historyPanelShortcutKeyDoubleClick" = "按兩下";
 "historyPanelShortcutKeyDrag" = "拖曳";
 "historyPanelShortcutKeySpace" = "空白鍵";
 "historyPanelShortcutSearch" = "搜尋或關閉搜尋";

@@ -1,5 +1,50 @@
 import AppKit
 
+/// Cancel the copy on the second press, but wait for a primary click on the
+/// same image before pinning. A drag or a card control can still take over.
+final class HistoryImageClickHandler {
+    private let clipboard: HistoryClipboardCopyCoordinator
+    private var pending: (url: URL, copy: DispatchWorkItem)?
+    private var doubleClickURL: URL?
+
+    init(clipboard: HistoryClipboardCopyCoordinator = .shared) {
+        self.clipboard = clipboard
+    }
+
+    var isWaitingForSecondClick: Bool { pending != nil }
+
+    func mouseDown(clickCount: Int) {
+        let firstURL = pending?.url
+        cancel()
+        if clickCount == 2 { doubleClickURL = firstURL }
+    }
+
+    func cancel() {
+        pending?.copy.cancel()
+        pending = nil
+        doubleClickURL = nil
+    }
+
+    func click(on url: URL, copy: @escaping () -> Void, pin: () -> Void) {
+        let isDoubleClick = doubleClickURL == url
+        cancel()
+        if isDoubleClick {
+            pin()
+            return
+        }
+
+        let attempt = clipboard.begin()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pending = nil
+            guard self.clipboard.isCurrent(attempt) else { return }
+            copy()
+        }
+        pending = (url, work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
+    }
+}
+
 /// Shared category selection; scroll positions are deliberately not retained.
 final class HistoryFilterState {
     static let shared = HistoryFilterState()

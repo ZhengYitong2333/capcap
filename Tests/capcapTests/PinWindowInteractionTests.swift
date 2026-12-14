@@ -4,6 +4,22 @@ import XCTest
 
 @MainActor
 final class PinWindowInteractionTests: XCTestCase {
+    func testPinRoundsOnlyTheDisplayAndKeepsTheRadiusWhenResized() throws {
+        let image = try Self.makeImage(edgeAlpha: 255)
+        let view = PinContentView(frame: NSRect(x: 0, y: 0, width: 320, height: 180))
+        view.image = image
+        let layer = try XCTUnwrap(view.layer)
+        XCTAssertTrue(layer.masksToBounds)
+        let radius = layer.cornerRadius
+        XCTAssertGreaterThan(radius, 0)
+        view.setFrameSize(NSSize(width: 640, height: 360))
+        view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(layer.cornerRadius, radius)
+        XCTAssertTrue(view.image === image)
+        let bitmap = try XCTUnwrap(view.image?.bitmapImageRepPreservingBacking())
+        XCTAssertEqual(bitmap.colorAt(x: 0, y: 0)?.alphaComponent, 1)
+    }
+
     func testImagePinAcceptsActivationMouseDown() {
         let view = PinContentView(frame: NSRect(x: 0, y: 0, width: 320, height: 180))
 
@@ -72,23 +88,17 @@ final class PinWindowInteractionTests: XCTestCase {
         )
     }
 
-    func testPinToolbarIsInsetInsideTheImageTopLeftCorner() {
+    func testPinCloseButtonIsInsetInsideTheImageTopLeftCorner() {
         let imageBounds = NSRect(x: 0, y: 0, width: 800, height: 500)
 
-        let toolbarFrame = PinImageLayout.toolbarFrame(
-            in: imageBounds,
-            preferredSize: NSSize(
-                width: PinToolbarView.preferredWidth,
-                height: PinToolbarView.preferredHeight
-            )
-        )
+        let buttonFrame = PinImageLayout.closeButtonFrame(in: imageBounds)
 
-        XCTAssertEqual(toolbarFrame.minX, 8, accuracy: 0.001)
-        XCTAssertEqual(toolbarFrame.maxY, imageBounds.maxY - 8, accuracy: 0.001)
-        XCTAssertTrue(imageBounds.contains(toolbarFrame))
+        XCTAssertEqual(buttonFrame.minX, 8, accuracy: 0.001)
+        XCTAssertEqual(buttonFrame.maxY, imageBounds.maxY - 8, accuracy: 0.001)
+        XCTAssertTrue(imageBounds.contains(buttonFrame))
     }
 
-    func testPinToolbarUsesOpaqueContentBoundsInsteadOfShadowPadding() throws {
+    func testPinCloseButtonUsesOpaqueContentBoundsInsteadOfShadowPadding() throws {
         let image = try Self.makeImage(
             width: 100,
             height: 80,
@@ -101,13 +111,7 @@ final class PinWindowInteractionTests: XCTestCase {
             normalizedContentRect: normalizedContentRect
         )
 
-        let toolbarFrame = PinImageLayout.toolbarFrame(
-            in: contentRect,
-            preferredSize: NSSize(
-                width: PinToolbarView.preferredWidth,
-                height: PinToolbarView.preferredHeight
-            )
-        )
+        let buttonFrame = PinImageLayout.closeButtonFrame(in: contentRect)
         let contentView = PinContentView(
             frame: NSRect(x: 0, y: 0, width: 1_000, height: 800)
         )
@@ -115,15 +119,13 @@ final class PinWindowInteractionTests: XCTestCase {
             cgImage: image,
             size: NSSize(width: 1_000, height: 800)
         )
-        let toolbar = try XCTUnwrap(
-            contentView.subviews.first { $0 is PinToolbarView } as? PinToolbarView
-        )
+        let button = try XCTUnwrap(contentView.subviews.compactMap { $0 as? NSButton }.first)
 
         XCTAssertEqual(contentRect, NSRect(x: 100, y: 120, width: 800, height: 600))
-        XCTAssertEqual(toolbarFrame.minX, 108, accuracy: 0.001)
-        XCTAssertEqual(toolbarFrame.maxY, 712, accuracy: 0.001)
-        XCTAssertTrue(contentRect.contains(toolbarFrame))
-        XCTAssertEqual(toolbar.frame, toolbarFrame)
+        XCTAssertEqual(buttonFrame.minX, 108, accuracy: 0.001)
+        XCTAssertEqual(buttonFrame.maxY, 712, accuracy: 0.001)
+        XCTAssertTrue(contentRect.contains(buttonFrame))
+        XCTAssertEqual(button.frame, buttonFrame)
     }
 
     func testOpaquePinImageKeepsTheWholeImageAsContentBounds() throws {
@@ -139,75 +141,107 @@ final class PinWindowInteractionTests: XCTestCase {
         XCTAssertEqual(normalizedContentRect, PinImageLayout.fullNormalizedContentRect)
     }
 
-    func testPinToolbarProvidesCopyAndDragWithoutMoveControl() throws {
-        let toolbar = PinToolbarView(
-            frame: NSRect(
-                x: 0,
-                y: 0,
-                width: PinToolbarView.preferredWidth,
-                height: PinToolbarView.preferredHeight
-            )
-        )
-        toolbar.layoutSubtreeIfNeeded()
-        let buttons = toolbar.subviews.compactMap { $0 as? NSButton }
-        let labels = buttons.compactMap { $0.accessibilityLabel() }
-        let copyButton = try XCTUnwrap(
-            buttons.first { $0.accessibilityLabel() == L10n.pinToolbarCopy }
-        )
-        let closeButton = try XCTUnwrap(
-            buttons.first { $0.accessibilityLabel() == L10n.pinToolbarClose }
-        )
-        var didCopy = false
-        toolbar.onCopy = { didCopy = true }
+    func testImagePinOnlyShowsCloseAndKeepsActionsInContextMenu() throws {
+        _ = NSApplication.shared
+        let frame = NSRect(x: 100, y: 120, width: 380, height: 180)
+        let pin = PinWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let content = PinContentView(frame: pin.contentView!.bounds)
+        content.pinWindow = pin
+        content.image = try Self.makeImage(edgeAlpha: 255)
+        pin.contentView = content
+        pin.orderFrontRegardless()
+        defer { pin.dismiss() }
 
-        copyButton.performClick(nil)
-
-        XCTAssertEqual(buttons.count, 6)
-        XCTAssertTrue(labels.contains(L10n.pinToolbarCopy))
-        XCTAssertTrue(labels.contains(L10n.pinToolbarDrag))
-        XCTAssertFalse(labels.contains("Move pinned image"))
-        XCTAssertEqual(closeButton.frame.size, copyButton.frame.size)
-        XCTAssertEqual(closeButton.contentTintColor, .systemRed)
-        let closeBackground = try XCTUnwrap(closeButton.layer?.backgroundColor)
-        XCTAssertEqual(closeBackground.alpha, 0, accuracy: 0.001)
-        XCTAssertTrue(didCopy)
+        let buttons = content.subviews.compactMap { $0 as? NSButton }
+        XCTAssertEqual(buttons.compactMap { $0.accessibilityLabel() }, [L10n.pinToolbarClose])
+        let button = try XCTUnwrap(buttons.first)
+        XCTAssertEqual(button.frame.width, button.frame.height)
+        let event = try XCTUnwrap(Self.mouseEvent(type: .rightMouseDown, at: NSPoint(x: 50, y: 50)))
+        let menu = try XCTUnwrap(content.menu(for: event))
+        XCTAssertEqual(menu.items.filter { !$0.isSeparatorItem }.map(\.title),
+                       [L10n.pinToolbarCopy, L10n.pinToolbarEdit, L10n.tipOCR, L10n.pinResetZoom])
+        XCTAssertTrue(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.target === content })
+        button.performClick(nil)
+        XCTAssertFalse(pin.isVisible)
     }
 
-    func testPinToolbarHidesOptionalButtonsFromLeftToRight() {
-        let toolbar = PinToolbarView(
-            frame: NSRect(
-                x: 0,
-                y: 0,
-                width: PinToolbarView.preferredWidth,
-                height: PinToolbarView.preferredHeight
-            )
-        )
+    func testAllEdgesAndCornersResizeWithoutMovingOppositeAnchor() throws {
+        _ = NSApplication.shared
+        let start = NSRect(x: 300, y: 300, width: 320, height: 160)
+        let cases: [(point: NSPoint, delta: NSPoint, origin: NSPoint)] = [
+            (NSPoint(x: 2, y: 80), NSPoint(x: -80, y: 0), NSPoint(x: 220, y: 280)),
+            (NSPoint(x: 318, y: 80), NSPoint(x: 80, y: 0), NSPoint(x: 300, y: 280)),
+            (NSPoint(x: 160, y: 158), NSPoint(x: 0, y: 40), NSPoint(x: 260, y: 300)),
+            (NSPoint(x: 160, y: 2), NSPoint(x: 0, y: -40), NSPoint(x: 260, y: 260)),
+            (NSPoint(x: 5, y: 155), NSPoint(x: -80, y: 40), NSPoint(x: 220, y: 300)),
+            (NSPoint(x: 315, y: 155), NSPoint(x: 80, y: 40), NSPoint(x: 300, y: 300)),
+            (NSPoint(x: 5, y: 5), NSPoint(x: -80, y: -40), NSPoint(x: 220, y: 260)),
+            (NSPoint(x: 315, y: 5), NSPoint(x: 80, y: -40), NSPoint(x: 300, y: 260)),
+        ]
+        for (point, delta, origin) in cases {
+            let pin = PinWindow(contentRect: start, styleMask: .borderless, backing: .buffered, defer: false)
+            let content = PinContentView(frame: pin.contentView!.bounds)
+            content.image = try Self.makeImage(edgeAlpha: 255)
+            pin.contentView = content
+            let end = NSPoint(x: point.x + delta.x, y: point.y + delta.y)
+            content.mouseDown(with: try XCTUnwrap(Self.mouseEvent(type: .leftMouseDown, at: point)))
+            content.mouseDragged(with: try XCTUnwrap(Self.mouseEvent(type: .leftMouseDragged, at: end)))
+            content.mouseUp(with: try XCTUnwrap(Self.mouseEvent(type: .leftMouseUp, at: end)))
+            XCTAssertEqual(pin.frame, NSRect(origin: origin, size: NSSize(width: 400, height: 200)), "Drag at \(point)")
+        }
+    }
 
-        assertVisiblePinToolbarItems(
-            in: toolbar,
-            width: 191,
-            optionalLabels: [L10n.pinToolbarEdit, L10n.tipOCR, L10n.pinToolbarCopy]
-        )
-        assertVisiblePinToolbarItems(
-            in: toolbar,
-            width: 163,
-            optionalLabels: [L10n.tipOCR, L10n.pinToolbarCopy]
-        )
-        assertVisiblePinToolbarItems(
-            in: toolbar,
-            width: 135,
-            optionalLabels: [L10n.pinToolbarCopy]
-        )
-        assertVisiblePinToolbarItems(
-            in: toolbar,
-            width: 107,
-            optionalLabels: []
-        )
-        assertVisiblePinToolbarItems(
-            in: toolbar,
-            width: 79,
-            optionalLabels: []
-        )
+    func testEdgeResizeLeavesTheCenterAndCloseButtonFree() {
+        let bounds = NSRect(x: 0, y: 0, width: 120, height: 48)
+        let regions = PinImageLayout.resizeRegions(in: bounds)
+        XCTAssertFalse(regions.contains { $0.rect.contains(NSPoint(x: bounds.midX, y: bounds.midY)) })
+        let close = PinImageLayout.closeButtonFrame(in: bounds)
+        XCTAssertFalse(regions.contains { $0.rect.contains(NSPoint(x: close.midX, y: close.midY)) })
+        XCTAssertTrue(bounds.contains(close))
+    }
+
+    func testSmallPinKeepsRoomForMovingAndResizingWhileCloseIsVisible() {
+        for side in [24, 32, 48, 64, 80] {
+            let bounds = NSRect(x: 0, y: 0, width: side, height: side)
+            let button = PinImageLayout.closeButtonFrame(in: bounds)
+            XCTAssertTrue(bounds.contains(button))
+            XCTAssertGreaterThan(button.width, 0)
+            XCTAssertFalse(button.contains(NSPoint(x: bounds.midX, y: bounds.midY)))
+            for region in PinImageLayout.resizeRegions(in: bounds) {
+                XCTAssertFalse(button.contains(region.rect), "No space for \(region.position) at \(side) pt")
+            }
+        }
+    }
+
+    func testEdgeResizeThenPinchAndScrollUseCurrentScale() throws {
+        _ = NSApplication.shared
+        let frame = NSRect(x: 300, y: 300, width: 320, height: 160)
+        let pin = PinWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let content = PinContentView(frame: pin.contentView!.bounds)
+        content.image = try Self.makeImage(edgeAlpha: 255)
+        pin.contentView = content
+        let right = NSPoint(x: 318, y: 80)
+        let end = NSPoint(x: 158, y: 80)
+        content.mouseDown(with: try XCTUnwrap(Self.mouseEvent(type: .leftMouseDown, at: right)))
+        content.mouseDragged(with: try XCTUnwrap(Self.mouseEvent(type: .leftMouseDragged, at: end)))
+        content.mouseUp(with: try XCTUnwrap(Self.mouseEvent(type: .leftMouseUp, at: end)))
+        XCTAssertEqual(pin.frame, NSRect(x: 300, y: 340, width: 160, height: 80))
+
+        final class Pinch: NSEvent {
+            override var type: NSEvent.EventType { .magnify }
+            override var magnification: CGFloat { 0.25 }
+            override var phase: NSEvent.Phase { .ended }
+            override var locationInWindow: NSPoint { NSPoint(x: 80, y: 40) }
+        }
+        content.magnify(with: Pinch())
+        XCTAssertEqual(pin.frame, NSRect(x: 280, y: 330, width: 200, height: 100))
+        let wheel = try XCTUnwrap(CGEvent(
+            scrollWheelEvent2Source: nil, units: .pixel,
+            wheelCount: 1, wheel1: -40, wheel2: 0, wheel3: 0
+        ))
+        content.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: wheel)))
+        XCTAssertLessThan(pin.frame.width, 200)
+        XCTAssertEqual(pin.frame.width, pin.frame.height * 2, accuracy: 1)
     }
 
     func testPinCopyWritesPNGAndTIFFToPasteboard() throws {
@@ -220,53 +254,6 @@ final class PinWindowInteractionTests: XCTestCase {
 
         XCTAssertNotNil(pasteboard.data(forType: .png))
         XCTAssertNotNil(pasteboard.data(forType: .tiff))
-    }
-
-    func testPinDragButtonStartsOnlyAfterPointerMovement() throws {
-        let toolbar = PinToolbarView(
-            frame: NSRect(
-                x: 0,
-                y: 0,
-                width: PinToolbarView.preferredWidth,
-                height: PinToolbarView.preferredHeight
-            )
-        )
-        let window = NSWindow(
-            contentRect: toolbar.bounds,
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        window.contentView = toolbar
-        toolbar.layoutSubtreeIfNeeded()
-        let dragButton = try XCTUnwrap(
-            toolbar.subviews
-                .compactMap { $0 as? NSButton }
-                .first { $0.accessibilityLabel() == L10n.pinToolbarDrag }
-        )
-        let start = dragButton.convert(NSPoint(x: 2, y: 2), to: nil)
-        let mouseDown = try XCTUnwrap(Self.mouseEvent(type: .leftMouseDown, at: start))
-        let smallMove = try XCTUnwrap(
-            Self.mouseEvent(
-                type: .leftMouseDragged,
-                at: NSPoint(x: start.x + 2, y: start.y)
-            )
-        )
-        let dragMove = try XCTUnwrap(
-            Self.mouseEvent(
-                type: .leftMouseDragged,
-                at: NSPoint(x: start.x + 5, y: start.y)
-            )
-        )
-        var dragCount = 0
-        toolbar.onDrag = { _ in dragCount += 1 }
-
-        dragButton.mouseDown(with: mouseDown)
-        dragButton.mouseDragged(with: smallMove)
-        XCTAssertEqual(dragCount, 0)
-
-        dragButton.mouseDragged(with: dragMove)
-        XCTAssertEqual(dragCount, 1)
     }
 
     func testPinDragPayloadProvidesImageDataAndTemporaryPNGFile() throws {
@@ -311,36 +298,6 @@ final class PinWindowInteractionTests: XCTestCase {
             eventNumber: 0,
             clickCount: 1,
             pressure: 1
-        )
-    }
-
-    private func assertVisiblePinToolbarItems(
-        in toolbar: PinToolbarView,
-        width: CGFloat,
-        optionalLabels: [String],
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) {
-        toolbar.setFrameSize(
-            NSSize(width: width, height: PinToolbarView.preferredHeight)
-        )
-        toolbar.layoutSubtreeIfNeeded()
-        let visibleLabels = toolbar.subviews
-            .compactMap { $0 as? NSButton }
-            .filter { !$0.isHidden }
-            .compactMap { $0.accessibilityLabel() }
-
-        XCTAssertTrue(
-            visibleLabels.contains(L10n.pinToolbarClose),
-            file: file,
-            line: line
-        )
-        XCTAssertTrue(visibleLabels.contains("100%"), file: file, line: line)
-        XCTAssertEqual(
-            visibleLabels.filter { $0 != L10n.pinToolbarClose && $0 != "100%" },
-            optionalLabels,
-            file: file,
-            line: line
         )
     }
 

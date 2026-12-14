@@ -64,7 +64,7 @@
 "pinFromClipboardTextHint" = "Pinned clipboard text, double-click to edit";
 "pinToolbarClose" = "Close pinned image";
 "pinToolbarCopy" = "Copy pinned image";
-"pinToolbarDrag" = "Drag pinned image";
+"pinResetZoom" = "Reset zoom";
 "pinToolbarEdit" = "Edit pinned image";
 "pinToolbarEditText" = "Edit text";
 
@@ -168,12 +168,14 @@
 "historyPreviewQRCodeTitle" = "Text QR Code";
 "historyPanelCopyHint" = "Click to copy";
 "historyPanelCopyDragHint" = "Click to copy · drag into an app";
+"historyPanelImageHint" = "Click to copy · Double-click to pin · Drag into an app";
 "historyPanelCopyMarkdownLink" = "Copy MD link";
 "historyPanelCopyPlainLink" = "Copy plain link";
 "historyPanelEmpty" = "No history yet";
 "historyPanelShortcutGuide" = "Keyboard shortcuts";
 "historyPanelShortcutGuideHide" = "Show history";
 "historyPanelShortcutKeyClick" = "Click";
+"historyPanelShortcutKeyDoubleClick" = "Double-click";
 "historyPanelShortcutKeyDrag" = "Drag";
 "historyPanelShortcutKeySpace" = "Space";
 "historyPanelShortcutSearch" = "Search or close search";

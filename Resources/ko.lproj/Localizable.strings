@@ -64,7 +64,7 @@
 "pinFromClipboardTextHint" = "클립보드 텍스트를 고정했습니다. 더블 클릭하여 편집";
 "pinToolbarClose" = "고정 이미지 닫기";
 "pinToolbarCopy" = "고정 이미지 복사";
-"pinToolbarDrag" = "고정 이미지 드래그";
+"pinResetZoom" = "확대/축소 초기화";
 "pinToolbarEdit" = "고정 이미지 편집";
 "pinToolbarEditText" = "텍스트 편집";
 
@@ -168,12 +168,14 @@
 "historyPreviewQRCodeTitle" = "텍스트 QR 코드";
 "historyPanelCopyHint" = "클릭해 복사";
 "historyPanelCopyDragHint" = "클릭해 복사 · 앱으로 드래그";
+"historyPanelImageHint" = "클릭해 복사 · 이중 클릭해 고정 · 앱으로 드래그";
 "historyPanelCopyMarkdownLink" = "MD 링크 복사";
 "historyPanelCopyPlainLink" = "일반 링크 복사";
 "historyPanelEmpty" = "기록 없음";
 "historyPanelShortcutGuide" = "키보드 단축키";
 "historyPanelShortcutGuideHide" = "기록으로 돌아가기";
 "historyPanelShortcutKeyClick" = "클릭";
+"historyPanelShortcutKeyDoubleClick" = "이중 클릭";
 "historyPanelShortcutKeyDrag" = "드래그";
 "historyPanelShortcutKeySpace" = "스페이스";
 "historyPanelShortcutSearch" = "검색 시작 또는 종료";

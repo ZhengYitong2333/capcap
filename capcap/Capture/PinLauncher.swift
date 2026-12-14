@@ -29,7 +29,8 @@ final class PinWindow: NSWindow {
         case 7: // X — close and clear the originating source.
             dismissClearingSource()
         case 53: // Esc — close only.
-            dismiss()
+            // A held Escape can move to the next pin when this one closes.
+            if !event.isARepeat { dismiss() }
         default:
             super.keyDown(with: event)
         }
@@ -701,17 +702,6 @@ private final class TextPinContentView: NSView, NSTextViewDelegate {
         toolbar.alphaValue = visible ? 1 : 0
     }
 
-    override func keyDown(with event: NSEvent) {
-        switch event.keyCode {
-        case 7:
-            pinWindow?.dismissClearingSource()
-        case 53:
-            pinWindow?.dismiss()
-        default:
-            super.keyDown(with: event)
-        }
-    }
-
     func textDidEndEditing(_ notification: Notification) {
         guard isTextEditing, !isEndingTextEditing, !committedTextDuringEditing else { return }
         commitTextEditingIfNeeded()
@@ -952,8 +942,8 @@ private enum PinZoom {
     static let windowAnimationFrameInterval: TimeInterval = 1.0 / 60.0
     static let interactivePreviewMaxPixelDimension = 1280
     static let interactivePreviewEndDelay: TimeInterval = 0.1
-    static let toolbarAnimationDuration: TimeInterval = 0.16
-    static let toolbarHoverDuration: TimeInterval = 2.0
+    static let closeButtonAnimationDuration: TimeInterval = 0.16
+    static let closeButtonHoverDuration: TimeInterval = 2.0
 }
 
 enum PinImageLayout {
@@ -1055,7 +1045,7 @@ enum PinImageLayout {
 
         // A screenshot body spans most of both axes; isolated opaque artwork
         // does not. This keeps transparent images from producing a misleading
-        // toolbar anchor while reliably excluding rectangular window shadows.
+        // button anchor while reliably excluding rectangular window shadows.
         let requiredColumnCoverage = max(1, Int(ceil(CGFloat(height) * requiredOpaqueCoverage)))
         let requiredRowCoverage = max(1, Int(ceil(CGFloat(width) * requiredOpaqueCoverage)))
         guard let left = opaquePixelsByColumn.firstIndex(where: { $0 >= requiredColumnCoverage }),
@@ -1092,21 +1082,56 @@ enum PinImageLayout {
         )
     }
 
-    static func toolbarFrame(
-        in bounds: NSRect,
-        preferredSize: NSSize,
-        inset: CGFloat = 8
-    ) -> NSRect {
-        let width = min(preferredSize.width, bounds.width)
-        let height = min(preferredSize.height, bounds.height)
-        let x = bounds.width >= width + inset * 2 ? bounds.minX + inset : bounds.minX
-        let yInset = bounds.height >= height + inset * 2 ? inset : 0
-        return NSRect(
-            x: x,
-            y: max(bounds.minY, bounds.maxY - height - yInset),
-            width: width,
-            height: height
-        )
+    static func closeButtonFrame(in bounds: NSRect) -> NSRect {
+        // Keep the 32 pt button + inset short of the center on very small pins.
+        let scale = min(1, max(bounds.width, bounds.height) / 72)
+        let side = min(24 * scale, bounds.width, bounds.height)
+        let inset = min(8 * scale, (bounds.width - side) / 2, (bounds.height - side) / 2)
+        return NSRect(x: bounds.minX + inset, y: bounds.maxY - side - inset, width: side, height: side)
+    }
+
+    struct ResizeRegion {
+        let position: ResizeHandleCursor.FramePosition
+        let rect: NSRect
+        /// The opposite corner, or the midpoint of the opposite edge.
+        let anchor: NSPoint
+    }
+
+    static func resizeRegions(in bounds: NSRect) -> [ResizeRegion] {
+        let corner = min(14, bounds.width / 3, bounds.height / 3)
+        let edge = min(7, corner)
+        let x = bounds.minX, y = bounds.minY, right = bounds.maxX, top = bounds.maxY
+        let w = bounds.width - 2 * corner, h = bounds.height - 2 * corner
+        func region(_ position: ResizeHandleCursor.FramePosition, _ x: CGFloat, _ y: CGFloat,
+                    _ width: CGFloat, _ height: CGFloat, _ anchorX: CGFloat, _ anchorY: CGFloat) -> ResizeRegion {
+            ResizeRegion(position: position, rect: NSRect(x: x, y: y, width: width, height: height),
+                         anchor: NSPoint(x: anchorX, y: anchorY))
+        }
+        return [
+            region(.left, x, y + corner, edge, h, 1, 0.5),
+            region(.right, right - edge, y + corner, edge, h, 0, 0.5),
+            region(.top, x + corner, top - edge, w, edge, 0.5, 0),
+            region(.bottom, x + corner, y, w, edge, 0.5, 1),
+            region(.topLeft, x, top - corner, corner, corner, 1, 0),
+            region(.topRight, right - corner, top - corner, corner, corner, 0, 0),
+            region(.bottomLeft, x, y, corner, corner, 1, 1),
+            region(.bottomRight, right - corner, y, corner, corner, 0, 1),
+        ]
+    }
+
+    struct ResizeDrag {
+        let anchor: NSPoint
+        let startPoint: NSPoint
+        let startFrame: NSRect
+        let startScale: CGFloat
+
+        func scale(at point: NSPoint) -> CGFloat {
+            // Project the pointer movement onto the edge normal or corner diagonal.
+            let dx = (1 - 2 * anchor.x) * startFrame.width
+            let dy = (1 - 2 * anchor.y) * startFrame.height
+            let distance = (point.x - startPoint.x) * dx + (point.y - startPoint.y) * dy
+            return startScale * (1 + distance / (dx * dx + dy * dy))
+        }
     }
 }
 
@@ -1236,13 +1261,10 @@ final class PinContentView: NSView, NSDraggingSource {
     weak var pinWindow: PinWindow?
 
     private let baseImageSize: NSSize
-    private let toolbar = PinToolbarView()
+    private let closeButton = PinCloseButton()
     private let ocrOverlay: OCRLineSelectionOverlayView
     private var zoomScale: CGFloat = 1.0 {
-        didSet {
-            toolbar.zoomScale = zoomScale
-            needsDisplay = true
-        }
+        didSet { needsDisplay = true }
     }
     private var interactivePreviewImage: NSImage?
     private var interactivePreviewGeneration = UUID()
@@ -1255,7 +1277,7 @@ final class PinContentView: NSView, NSDraggingSource {
             guard isZoomingInteractively != oldValue else { return }
             refreshOCROverlayVisibility()
             needsDisplay = true
-            refreshToolbarVisibility(animated: true)
+            refreshCloseButtonVisibility(animated: true)
         }
     }
     private var isWindowAnimating = false {
@@ -1263,23 +1285,22 @@ final class PinContentView: NSView, NSDraggingSource {
             guard isWindowAnimating != oldValue else { return }
             refreshOCROverlayVisibility()
             needsDisplay = true
-            refreshToolbarVisibility(animated: true)
+            refreshCloseButtonVisibility(animated: true)
         }
     }
     private var usesLowResolutionPreview: Bool {
         isZoomingInteractively || isWindowAnimating
     }
     private var normalizedImageContentRect = PinImageLayout.fullNormalizedContentRect
+    private var resizeDrag: PinImageLayout.ResizeDrag?
+    private var fileDragStart: NSPoint?
     private var dragTemporaryFileURLs: [ObjectIdentifier: URL] = [:]
     private var imageTrackingArea: NSTrackingArea?
-    private var isToolbarVisible = false
-    private var toolbarAutoHideTimer: Timer?
-    private var toolbarIsSuppressedAfterAutoHide = false
+    private var isCloseButtonVisible = false
+    private var closeButtonAutoHideTimer: Timer?
+    private var closeButtonIsSuppressedAfterAutoHide = false
     private var isOCRSelectionEnabled = false {
-        didSet {
-            toolbar.isOCRActive = isOCRSelectionEnabled
-            refreshOCROverlayVisibility()
-        }
+        didSet { refreshOCROverlayVisibility() }
     }
     private var hasOCRResult = false
     private var ocrProviderKind: OCRProviderKind?
@@ -1292,8 +1313,13 @@ final class PinContentView: NSView, NSDraggingSource {
         baseImageSize = frame.size
         ocrOverlay = OCRLineSelectionOverlayView(imageSize: frame.size)
         super.init(frame: frame)
+        // Clip the displayed pin only. Copy, drag and edit keep the source pixels.
+        wantsLayer = true
+        layer?.cornerCurve = .continuous
+        layer?.cornerRadius = 12
+        layer?.masksToBounds = true
         setupOCROverlay()
-        setupToolbar()
+        setupCloseButton()
     }
 
     required init?(coder: NSCoder) {
@@ -1303,7 +1329,7 @@ final class PinContentView: NSView, NSDraggingSource {
     deinit {
         interactiveZoomEndTimer?.invalidate()
         windowAnimationTimer?.invalidate()
-        toolbarAutoHideTimer?.invalidate()
+        closeButtonAutoHideTimer?.invalidate()
         ocrRecognitionTask?.cancel()
     }
 
@@ -1325,41 +1351,36 @@ final class PinContentView: NSView, NSDraggingSource {
         addSubview(ocrOverlay)
     }
 
-    private func setupToolbar() {
-        toolbar.alphaValue = 0
-        toolbar.isHidden = true
-
-        toolbar.onEdit = { [weak self] in
-            self?.editPinnedImage()
-        }
-        toolbar.onOCR = { [weak self] in
-            self?.toggleOCRSelection()
-        }
-        toolbar.onCopy = { [weak self] in
-            self?.copyPinnedImage()
-        }
-        toolbar.onDrag = { [weak self] event in
-            self?.beginPinnedImageDrag(with: event)
-        }
-        toolbar.onResetZoom = { [weak self] in
-            self?.resetZoomTo100Percent()
-        }
-        toolbar.onClose = { [weak self] in
-            self?.pinWindow?.dismiss()
-        }
-        toolbar.onPointerEvent = { [weak self] in
-            self?.refreshToolbarVisibility(animated: true)
-        }
-        toolbar.onScrollWheel = { [weak self] event in
-            self?.handleScrollWheel(event, focusesAtEventLocation: false)
-        }
-        toolbar.onMagnify = { [weak self] event in
-            self?.handleMagnify(event, focusesAtEventLocation: false)
-        }
-        addSubview(toolbar)
+    private func setupCloseButton() {
+        closeButton.alphaValue = 0
+        closeButton.isHidden = true
+        closeButton.toolTip = L10n.pinToolbarClose
+        closeButton.target = self
+        closeButton.action = #selector(closePin)
+        addSubview(closeButton)
     }
 
-    private func copyPinnedImage() {
+    @objc private func closePin() {
+        pinWindow?.dismiss()
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard image != nil else { return nil }
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector) -> NSMenuItem {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+            return item
+        }
+        _ = add(L10n.pinToolbarCopy, #selector(copyPinnedImage))
+        _ = add(L10n.pinToolbarEdit, #selector(editPinnedImage))
+        add(L10n.tipOCR, #selector(toggleOCRSelection)).state = isOCRSelectionEnabled ? .on : .off
+        menu.addItem(.separator())
+        _ = add(L10n.pinResetZoom, #selector(resetZoomTo100Percent))
+        return menu
+    }
+
+    @objc private func copyPinnedImage() {
         guard let image else { return }
         ClipboardManager.copyToClipboard(image: image)
         if Defaults.showCopyToast {
@@ -1404,7 +1425,7 @@ final class PinContentView: NSView, NSDraggingSource {
         dragTemporaryFileURLs[ObjectIdentifier(session)] = payload.temporaryFileURL
     }
 
-    private func editPinnedImage() {
+    @objc private func editPinnedImage() {
         guard let image,
               let pinWindow,
               let appDelegate = NSApp.delegate as? AppDelegate
@@ -1597,10 +1618,10 @@ final class PinContentView: NSView, NSDraggingSource {
 
     override func layout() {
         super.layout()
-        updateToolbarFrame()
+        updateCloseButtonFrame()
         updateOCROverlayFrame()
         updateImageTrackingArea()
-        refreshToolbarVisibility(animated: false)
+        refreshCloseButtonVisibility(animated: false)
     }
 
     override func updateTrackingAreas() {
@@ -1610,7 +1631,7 @@ final class PinContentView: NSView, NSDraggingSource {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        refreshToolbarVisibility(animated: false)
+        refreshCloseButtonVisibility(animated: false)
     }
 
     private func updateOCROverlayFrame() {
@@ -1620,17 +1641,8 @@ final class PinContentView: NSView, NSDraggingSource {
     }
 
     override func keyDown(with event: NSEvent) {
-        if handleOCRKeyEquivalent(event) {
-            return
-        }
-        switch event.keyCode {
-        case 7: // X — close and clear the originating source.
-            pinWindow?.dismissClearingSource()
-        case 53: // Esc — close only.
-            pinWindow?.dismiss()
-        default:
-            super.keyDown(with: event)
-        }
+        if handleOCRKeyEquivalent(event) { return }
+        super.keyDown(with: event)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -1646,22 +1658,59 @@ final class PinContentView: NSView, NSDraggingSource {
         true
     }
 
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        for region in PinImageLayout.resizeRegions(in: bounds) {
+            addCursorRect(region.rect, cursor: ResizeHandleCursor.frameResizeCursor(for: region.position))
+        }
+    }
+
     override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
-        guard !usesLowResolutionPreview else { return }
+        guard let window else { return }
+        window.makeFirstResponder(self)
+        finishInteractiveZoom()
+        if isWindowAnimating { finishWindowAnimationImmediately() }
         let point = convert(event.locationInWindow, from: nil)
         guard imageHoverRect().contains(point) else { return }
 
+        if event.modifierFlags.contains(.option) {
+            fileDragStart = point
+            return
+        }
+        if let region = PinImageLayout.resizeRegions(in: bounds).first(where: { $0.rect.contains(point) }) {
+            resizeDrag = PinImageLayout.ResizeDrag(
+                anchor: region.anchor, startPoint: window.convertPoint(toScreen: event.locationInWindow),
+                startFrame: window.frame, startScale: zoomScale
+            )
+            return
+        }
         if event.clickCount >= 2 {
             pinWindow?.dismiss()
             return
         }
 
-        performPinWindowDrag(with: event)
+        window.performDrag(with: event)
     }
 
-    private func performPinWindowDrag(with event: NSEvent) {
-        pinWindow?.performDrag(with: event)
+    override func mouseDragged(with event: NSEvent) {
+        if let fileDragStart {
+            let point = convert(event.locationInWindow, from: nil)
+            guard hypot(point.x - fileDragStart.x, point.y - fileDragStart.y) > 3 else { return }
+            self.fileDragStart = nil
+            beginPinnedImageDrag(with: event)
+            return
+        }
+        guard let resizeDrag, let window else { return }
+        let point = window.convertPoint(toScreen: event.locationInWindow)
+        beginInteractiveZoom()
+        setZoom(resizeDrag.scale(at: point), focusing: resizeDrag.anchor, from: resizeDrag.startFrame)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        fileDragStart = nil
+        guard resizeDrag != nil else { return }
+        resizeDrag = nil
+        finishInteractiveZoom()
     }
 
     func draggingSession(
@@ -1685,10 +1734,7 @@ final class PinContentView: NSView, NSDraggingSource {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        handleScrollWheel(event, focusesAtEventLocation: true)
-    }
-
-    private func handleScrollWheel(_ event: NSEvent, focusesAtEventLocation: Bool) {
+        guard resizeDrag == nil else { return }
         let shouldFinish = shouldFinishInteractiveZoom(for: event, includesMomentum: true)
         let delta = event.scrollingDeltaY
         guard delta != 0 else {
@@ -1711,11 +1757,7 @@ final class PinContentView: NSView, NSDraggingSource {
         let proposedScale = zoomScale * factor
         if zoomScaleWillChange(to: proposedScale) {
             beginInteractiveZoom()
-            if focusesAtEventLocation {
-                zoomAtEventLocation(proposedScale, event: event)
-            } else {
-                setZoom(proposedScale)
-            }
+            zoomAtEventLocation(proposedScale, event: event)
             if event.phase.isEmpty, event.momentumPhase.isEmpty {
                 scheduleInteractiveZoomEnd()
             } else if event.phase.contains(.ended) {
@@ -1730,20 +1772,13 @@ final class PinContentView: NSView, NSDraggingSource {
     }
 
     override func magnify(with event: NSEvent) {
-        handleMagnify(event, focusesAtEventLocation: true)
-    }
-
-    private func handleMagnify(_ event: NSEvent, focusesAtEventLocation: Bool) {
+        guard resizeDrag == nil else { return }
         let shouldFinish = shouldFinishInteractiveZoom(for: event, includesMomentum: false)
         let factor = max(0.1, 1 + event.magnification)
         let proposedScale = zoomScale * factor
         if zoomScaleWillChange(to: proposedScale) {
             beginInteractiveZoom()
-            if focusesAtEventLocation {
-                zoomAtEventLocation(proposedScale, event: event)
-            } else {
-                setZoom(proposedScale)
-            }
+            zoomAtEventLocation(proposedScale, event: event)
             if event.phase.isEmpty {
                 scheduleInteractiveZoomEnd()
             }
@@ -1769,20 +1804,20 @@ final class PinContentView: NSView, NSDraggingSource {
 
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
-        updateToolbarVisibility(for: event, animated: true)
+        updateCloseButtonVisibility(for: event, animated: true)
     }
 
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
-        updateToolbarVisibility(for: event, animated: true)
+        updateCloseButtonVisibility(for: event, animated: true)
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
-        updateToolbarVisibility(for: event, animated: true)
+        updateCloseButtonVisibility(for: event, animated: true)
     }
 
-    private func resetZoomTo100Percent() {
+    @objc private func resetZoomTo100Percent() {
         guard zoomScale != 1 || isZoomingInteractively || isWindowAnimating else { return }
 
         interactiveZoomEndTimer?.invalidate()
@@ -1832,7 +1867,7 @@ final class PinContentView: NSView, NSDraggingSource {
         return momentumEnded || event.phase.contains(.cancelled)
     }
 
-    private func toggleOCRSelection() {
+    @objc private func toggleOCRSelection() {
         guard image != nil else { return }
         if ocrProviderKind != Defaults.ocrProviderKind {
             resetOCRSelection()
@@ -1947,7 +1982,8 @@ final class PinContentView: NSView, NSDraggingSource {
 
     private func setZoom(
         _ proposedScale: CGFloat,
-        focusing unitPoint: NSPoint? = nil
+        focusing unitPoint: NSPoint? = nil,
+        from startFrame: NSRect? = nil
     ) {
         let newScale = min(max(proposedScale, PinZoom.minScale), PinZoom.maxScale)
         guard abs(newScale - zoomScale) > 0.001 else { return }
@@ -1955,7 +1991,8 @@ final class PinContentView: NSView, NSDraggingSource {
         zoomScale = newScale
         resizeWindow(
             for: newScale,
-            focusing: unitPoint
+            focusing: unitPoint,
+            from: startFrame
         )
         updateImageInteractionGeometry()
     }
@@ -2003,7 +2040,8 @@ final class PinContentView: NSView, NSDraggingSource {
     /// window's top-left corner stable.
     private func resizeWindow(
         for scale: CGFloat,
-        focusing unitPoint: NSPoint?
+        focusing unitPoint: NSPoint?,
+        from startFrame: NSRect?
     ) {
         guard let window else {
             let targetSize = windowSize(for: scale)
@@ -2014,7 +2052,7 @@ final class PinContentView: NSView, NSDraggingSource {
         let targetSize = windowSize(for: scale, on: window.screen)
         window.setFrame(
             PinImageLayout.resizedFrame(
-                from: window.frame,
+                from: startFrame ?? window.frame,
                 to: targetSize,
                 focusing: unitPoint
             ),
@@ -2030,25 +2068,19 @@ final class PinContentView: NSView, NSDraggingSource {
         return rect
     }
 
-    private func updateToolbarFrame() {
+    private func updateCloseButtonFrame() {
         let contentRect = PinImageLayout.contentRect(
             in: bounds,
             normalizedContentRect: normalizedImageContentRect
         )
-        toolbar.frame = PinImageLayout.toolbarFrame(
-            in: contentRect,
-            preferredSize: NSSize(
-                width: PinToolbarView.preferredWidth,
-                height: PinToolbarView.preferredHeight
-            )
-        )
+        closeButton.frame = PinImageLayout.closeButtonFrame(in: contentRect)
     }
 
     private func updateImageInteractionGeometry() {
-        updateToolbarFrame()
+        updateCloseButtonFrame()
         updateOCROverlayFrame()
         updateImageTrackingArea()
-        refreshToolbarVisibility(animated: true)
+        refreshCloseButtonVisibility(animated: true)
     }
 
     private func updateImageTrackingArea() {
@@ -2059,9 +2091,9 @@ final class PinContentView: NSView, NSDraggingSource {
 
         let rect = imageHoverRect()
         guard rect.width > 0, rect.height > 0 else {
-            cancelToolbarAutoHide()
-            toolbarIsSuppressedAfterAutoHide = false
-            setToolbarVisible(false, animated: false)
+            cancelCloseButtonAutoHide()
+            closeButtonIsSuppressedAfterAutoHide = false
+            setCloseButtonVisible(false, animated: false)
             return
         }
 
@@ -2075,434 +2107,125 @@ final class PinContentView: NSView, NSDraggingSource {
         imageTrackingArea = area
     }
 
-    private func updateToolbarVisibility(for event: NSEvent, animated: Bool) {
+    private func updateCloseButtonVisibility(for event: NSEvent, animated: Bool) {
         let point = convert(event.locationInWindow, from: nil)
-        updateToolbarHover(at: point, animated: animated)
+        updateCloseButtonHover(at: point, animated: animated)
     }
 
-    private func refreshToolbarVisibility(animated: Bool) {
+    private func refreshCloseButtonVisibility(animated: Bool) {
         guard let window else {
-            cancelToolbarAutoHide()
-            toolbarIsSuppressedAfterAutoHide = false
-            setToolbarVisible(false, animated: false)
+            cancelCloseButtonAutoHide()
+            closeButtonIsSuppressedAfterAutoHide = false
+            setCloseButtonVisible(false, animated: false)
             return
         }
 
         let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        updateToolbarHover(at: point, animated: animated)
+        updateCloseButtonHover(at: point, animated: animated)
     }
 
-    private func updateToolbarHover(at point: NSPoint, animated: Bool) {
+    private func updateCloseButtonHover(at point: NSPoint, animated: Bool) {
+        closeButton.isHovered = closeButton.frame.contains(point)
         if usesLowResolutionPreview {
-            cancelToolbarAutoHide()
-            toolbarIsSuppressedAfterAutoHide = false
-            setToolbarVisible(true, animated: animated)
+            cancelCloseButtonAutoHide()
+            closeButtonIsSuppressedAfterAutoHide = false
+            setCloseButtonVisible(true, animated: animated)
             return
         }
 
         let overImage = imageHoverRect().contains(point)
-        let overToolbar = toolbar.frame.contains(point)
 
         guard overImage else {
-            cancelToolbarAutoHide()
-            toolbarIsSuppressedAfterAutoHide = false
-            setToolbarVisible(false, animated: animated)
+            cancelCloseButtonAutoHide()
+            closeButtonIsSuppressedAfterAutoHide = false
+            setCloseButtonVisible(false, animated: animated)
             return
         }
 
-        if overToolbar {
-            cancelToolbarAutoHide()
-            toolbarIsSuppressedAfterAutoHide = false
-            setToolbarVisible(true, animated: animated)
+        if closeButton.isHovered {
+            cancelCloseButtonAutoHide()
+            closeButtonIsSuppressedAfterAutoHide = false
+            setCloseButtonVisible(true, animated: animated)
             return
         }
 
-        // Hovering over the pinned image outside of the toolbar only keeps the
-        // toolbar visible for a short time. Once that time expires the toolbar
-        // stays hidden until the pointer reaches the toolbar region again.
-        if toolbarIsSuppressedAfterAutoHide {
-            setToolbarVisible(false, animated: animated)
+        // After the timeout, moving back to the button or re-entering the pin reveals it.
+        if closeButtonIsSuppressedAfterAutoHide {
+            setCloseButtonVisible(false, animated: animated)
             return
         }
 
-        setToolbarVisible(true, animated: animated)
-        scheduleToolbarAutoHideIfNeeded()
+        setCloseButtonVisible(true, animated: animated)
+        scheduleCloseButtonAutoHideIfNeeded()
     }
 
-    private func scheduleToolbarAutoHideIfNeeded() {
-        guard toolbarAutoHideTimer == nil else { return }
+    private func scheduleCloseButtonAutoHideIfNeeded() {
+        guard closeButtonAutoHideTimer == nil else { return }
         let timer = Timer(
-            timeInterval: PinZoom.toolbarHoverDuration,
+            timeInterval: PinZoom.closeButtonHoverDuration,
             repeats: false
         ) { [weak self] _ in
-            self?.toolbarAutoHideTimer = nil
-            self?.handleToolbarAutoHide()
+            self?.closeButtonAutoHideTimer = nil
+            self?.handleCloseButtonAutoHide()
         }
         RunLoop.main.add(timer, forMode: .common)
-        toolbarAutoHideTimer = timer
+        closeButtonAutoHideTimer = timer
     }
 
-    private func handleToolbarAutoHide() {
+    private func handleCloseButtonAutoHide() {
         guard let window else {
-            setToolbarVisible(false, animated: false)
+            setCloseButtonVisible(false, animated: false)
             return
         }
 
         let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
         let overImage = imageHoverRect().contains(point)
-        let overToolbar = toolbar.frame.contains(point)
-        guard overImage, !overToolbar else { return }
+        let overCloseButton = closeButton.frame.contains(point)
+        guard overImage, !overCloseButton else { return }
 
-        toolbarIsSuppressedAfterAutoHide = true
-        setToolbarVisible(false, animated: true)
+        closeButtonIsSuppressedAfterAutoHide = true
+        setCloseButtonVisible(false, animated: true)
     }
 
-    private func cancelToolbarAutoHide() {
-        toolbarAutoHideTimer?.invalidate()
-        toolbarAutoHideTimer = nil
+    private func cancelCloseButtonAutoHide() {
+        closeButtonAutoHideTimer?.invalidate()
+        closeButtonAutoHideTimer = nil
     }
 
-    private func setToolbarVisible(_ visible: Bool, animated: Bool) {
-        guard visible != isToolbarVisible else { return }
-        isToolbarVisible = visible
+    private func setCloseButtonVisible(_ visible: Bool, animated: Bool) {
+        guard visible != isCloseButtonVisible else { return }
+        isCloseButtonVisible = visible
         if visible {
-            toolbar.isHidden = false
+            closeButton.isHidden = false
         }
 
         let finish = { [weak self] in
-            guard let self, !self.isToolbarVisible else { return }
-            self.toolbar.isHidden = true
+            guard let self, !self.isCloseButtonVisible else { return }
+            self.closeButton.isHidden = true
         }
         if animated {
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = PinZoom.toolbarAnimationDuration
+                context.duration = PinZoom.closeButtonAnimationDuration
                 context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                toolbar.animator().alphaValue = visible ? 1 : 0
+                closeButton.animator().alphaValue = visible ? 1 : 0
             } completionHandler: {
                 finish()
             }
         } else {
-            toolbar.alphaValue = visible ? 1 : 0
+            closeButton.alphaValue = visible ? 1 : 0
             finish()
         }
     }
 }
 
-// MARK: - Pin Toolbar
-
-final class PinToolbarView: NSView {
-    static let preferredWidth: CGFloat = 202
-    static let preferredHeight = FloatingControlChrome.height
-    static let iconButtonSide: CGFloat = 24
-    static let zoomMinimumWidth: CGFloat = 40
-
-    private static let horizontalInset: CGFloat = 6
-    private static let itemGap: CGFloat = 4
-
-    var onEdit: (() -> Void)?
-    var onOCR: (() -> Void)?
-    var onCopy: (() -> Void)?
-    var onDrag: ((NSEvent) -> Void)?
-    var onResetZoom: (() -> Void)?
-    var onClose: (() -> Void)?
-    var onPointerEvent: (() -> Void)?
-    var onScrollWheel: ((NSEvent) -> Void)?
-    var onMagnify: ((NSEvent) -> Void)?
-    var isOCRActive = false {
-        didSet { ocrButton.isActive = isOCRActive }
-    }
-
-    var zoomScale: CGFloat = 1.0 {
-        didSet {
-            zoomLabel.setPercentage(Int(round(zoomScale * 100)))
-        }
-    }
-
-    private let editButton = PinToolbarIconButton(
-        symbolName: "pencil",
-        accessibilityLabel: L10n.pinToolbarEdit,
-        symbolPointSize: 14
-    )
-    private let ocrButton = PinToolbarIconButton(
-        symbolName: "text.viewfinder",
-        accessibilityLabel: L10n.tipOCR,
-        symbolPointSize: 14
-    )
-    private let copyButton = PinToolbarIconButton(
-        symbolName: "doc.on.doc",
-        accessibilityLabel: L10n.pinToolbarCopy,
-        symbolPointSize: 14
-    )
-    private let dragButton = PinToolbarDragButton(
-        symbolName: "cursorarrow.motionlines",
-        accessibilityLabel: L10n.pinToolbarDrag,
-        symbolPointSize: 14
-    )
-    private let zoomLabel = PinToolbarZoomButton()
-    private let closeButton = PinToolbarIconButton(
-        symbolName: "xmark",
-        accessibilityLabel: L10n.pinToolbarClose,
-        style: .destructive,
-        symbolPointSize: 14
-    )
-    private var trackingArea: NSTrackingArea?
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setup()
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private func setup() {
-        wantsLayer = true
-        layer?.masksToBounds = false
-        layer?.cornerCurve = .continuous
-        layer?.cornerRadius = FloatingControlChrome.cornerRadius
-        layer?.borderWidth = FloatingControlChrome.borderWidth
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = 0.24
-        layer?.shadowRadius = 5
-        layer?.shadowOffset = NSSize(width: 0, height: -1)
-        applyAppearance()
-
-        editButton.toolTip = L10n.pinToolbarEdit
-        editButton.target = self
-        editButton.action = #selector(editTapped)
-        ocrButton.toolTip = L10n.tipOCR
-        ocrButton.target = self
-        ocrButton.action = #selector(ocrTapped)
-        copyButton.toolTip = L10n.pinToolbarCopy
-        copyButton.target = self
-        copyButton.action = #selector(copyTapped)
-        dragButton.toolTip = L10n.pinToolbarDrag
-        dragButton.onDrag = { [weak self] event in
-            self?.onPointerEvent?()
-            self?.onDrag?(event)
-        }
-
-        zoomLabel.onClick = { [weak self] in
-            self?.onResetZoom?()
-        }
-        closeButton.toolTip = L10n.pinToolbarClose
-        closeButton.target = self
-        closeButton.action = #selector(closeTapped)
-
-        zoomLabel.alignment = .center
-
-        addSubview(closeButton)
-        addSubview(dragButton)
-        addSubview(editButton)
-        addSubview(ocrButton)
-        addSubview(copyButton)
-        addSubview(zoomLabel)
-    }
-
-    override func layout() {
-        super.layout()
-
-        let optionalButtons = [dragButton, editButton, ocrButton, copyButton]
-        var hiddenButtonCount = 0
-        while hiddenButtonCount < optionalButtons.count,
-              Self.requiredWidth(
-                  optionalButtonCount: optionalButtons.count - hiddenButtonCount
-              ) > bounds.width {
-            hiddenButtonCount += 1
-        }
-
-        for (index, button) in optionalButtons.enumerated() {
-            button.isHidden = index < hiddenButtonCount
-        }
-
-        let buttonSide = min(Self.iconButtonSide, max(0, bounds.height - 4))
-        let buttonY = (bounds.height - buttonSide) / 2
-        var x = Self.horizontalInset
-        closeButton.frame = NSRect(
-            x: x,
-            y: buttonY,
-            width: buttonSide,
-            height: buttonSide
-        )
-        x += buttonSide + Self.itemGap
-
-        for button in optionalButtons.dropFirst(hiddenButtonCount) {
-            button.frame = NSRect(x: x, y: buttonY, width: buttonSide, height: buttonSide)
-            x += buttonSide + Self.itemGap
-        }
-        zoomLabel.isHidden = false
-        zoomLabel.frame = NSRect(
-            x: x,
-            y: max(0, buttonY + 4),
-            width: max(0, bounds.width - Self.horizontalInset - x),
-            height: max(0, buttonSide - 8)
-        )
-    }
-
-    private static func requiredWidth(optionalButtonCount: Int) -> CGFloat {
-        let iconCount = 1 + max(0, optionalButtonCount)
-        let gapCount = iconCount
-        return horizontalInset * 2
-            + CGFloat(iconCount) * iconButtonSide
-            + CGFloat(gapCount) * itemGap
-            + zoomMinimumWidth
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyAppearance()
-    }
-
-    private func applyAppearance() {
-        layer?.backgroundColor = AdaptiveChrome.resolvedCGColor(
-            AdaptiveChrome.floatingBackground,
-            for: effectiveAppearance
-        )
-        layer?.borderColor = AdaptiveChrome.resolvedCGColor(
-            AdaptiveChrome.border,
-            for: effectiveAppearance
-        )
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let trackingArea {
-            removeTrackingArea(trackingArea)
-        }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(area)
-        trackingArea = area
-    }
-
-    override func scrollWheel(with event: NSEvent) {
-        onPointerEvent?()
-        onScrollWheel?(event)
-    }
-
-    override func magnify(with event: NSEvent) {
-        onPointerEvent?()
-        onMagnify?(event)
-    }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        true
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        super.mouseEntered(with: event)
-        onPointerEvent?()
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        super.mouseMoved(with: event)
-        onPointerEvent?()
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        super.mouseExited(with: event)
-        onPointerEvent?()
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        onPointerEvent?()
-    }
-
-    override func mouseDragged(with event: NSEvent) {}
-
-    override func mouseUp(with event: NSEvent) {}
-
-    @objc private func editTapped() {
-        onEdit?()
-    }
-
-    @objc private func ocrTapped() {
-        onOCR?()
-    }
-
-    @objc private func copyTapped() {
-        onCopy?()
-    }
-
-    @objc private func closeTapped() {
-        onClose?()
-    }
-}
-
-private final class PinToolbarZoomButton: NSButton {
-    var onClick: (() -> Void)?
-
-    init() {
-        super.init(frame: .zero)
-        isBordered = false
-        bezelStyle = .regularSquare
-        focusRingType = .exterior
-        setButtonType(.momentaryPushIn)
-        target = self
-        action = #selector(clicked)
-        setPercentage(100)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        true
-    }
-
-    func setPercentage(_ percentage: Int) {
-        let value = "\(percentage)%"
-        attributedTitle = NSAttributedString(
-            string: value,
-            attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
-                .foregroundColor: NSColor.labelColor,
-            ]
-        )
-        setAccessibilityLabel(value)
-    }
-
-    override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .pointingHand)
-    }
-
-    override func scrollWheel(with event: NSEvent) {
-        nextResponder?.scrollWheel(with: event)
-    }
-
-    override func magnify(with event: NSEvent) {
-        nextResponder?.magnify(with: event)
-    }
-
-    @objc private func clicked() {
-        onClick?()
-    }
-}
+// MARK: - Pin buttons
 
 private class PinToolbarIconButton: NSButton {
-    enum Style {
-        case standard
-        case destructive
-    }
-
-    var isActive = false {
-        didSet { updateAppearance() }
-    }
-    private let style: Style
-
     init(
         symbolName: String,
         accessibilityLabel: String,
-        style: Style = .standard,
         symbolPointSize: CGFloat = 12
     ) {
-        self.style = style
         super.init(frame: .zero)
         title = ""
         isBordered = false
@@ -2517,7 +2240,7 @@ private class PinToolbarIconButton: NSButton {
             let config = NSImage.SymbolConfiguration(pointSize: symbolPointSize, weight: .semibold)
             self.image = image.withSymbolConfiguration(config)
         }
-        updateAppearance()
+        contentTintColor = .labelColor
     }
 
     required init?(coder: NSCoder) {
@@ -2531,11 +2254,6 @@ private class PinToolbarIconButton: NSButton {
         layer?.cornerRadius = min(bounds.width, bounds.height) / 2
     }
 
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateAppearance()
-    }
-
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
     }
@@ -2547,49 +2265,38 @@ private class PinToolbarIconButton: NSButton {
     override func magnify(with event: NSEvent) {
         nextResponder?.magnify(with: event)
     }
-
-    private func updateAppearance() {
-        switch style {
-        case .standard:
-            contentTintColor = isActive ? .white : .labelColor
-            layer?.backgroundColor = AdaptiveChrome.resolvedCGColor(
-                isActive ? accentGreen.withAlphaComponent(0.86) : .clear,
-                for: effectiveAppearance
-            )
-        case .destructive:
-            contentTintColor = .systemRed
-            layer?.backgroundColor = NSColor.clear.cgColor
-        }
-    }
 }
 
-private final class PinToolbarDragButton: PinToolbarIconButton {
-    var onDrag: ((NSEvent) -> Void)?
-    private var mouseDownPoint: NSPoint?
-    private var didStartDrag = false
-
-    override func mouseDown(with event: NSEvent) {
-        mouseDownPoint = convert(event.locationInWindow, from: nil)
-        didStartDrag = false
+private final class PinCloseButton: PinToolbarIconButton {
+    var isHovered = false {
+        didSet { if oldValue != isHovered { needsDisplay = true } }
     }
 
-    override func mouseDragged(with event: NSEvent) {
-        guard !didStartDrag, let mouseDownPoint else { return }
-        let point = convert(event.locationInWindow, from: nil)
-        guard hypot(point.x - mouseDownPoint.x, point.y - mouseDownPoint.y) > 3 else {
-            return
-        }
-        didStartDrag = true
-        onDrag?(event)
+    init() {
+        super.init(symbolName: "xmark", accessibilityLabel: L10n.pinToolbarClose, symbolPointSize: 9)
+        imageScaling = .scaleProportionallyDown
+        contentTintColor = .white
     }
 
-    override func mouseUp(with event: NSEvent) {
-        mouseDownPoint = nil
-        didStartDrag = false
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        // Keep the 24 pt hit target but leave the image visible around the button.
+        let diameter = min(18, bounds.width, bounds.height)
+        let face = NSRect(x: bounds.midX - diameter / 2, y: bounds.midY - diameter / 2,
+                          width: diameter, height: diameter)
+        let circle = NSBezierPath(ovalIn: face)
+        let opacity: CGFloat = isHighlighted ? 0.74 : (isHovered ? 0.62 : 0.44)
+        NSColor.black.withAlphaComponent(opacity).setFill()
+        circle.fill()
+        NSColor.white.withAlphaComponent(0.16).setStroke()
+        circle.lineWidth = 0.5
+        circle.stroke()
+        super.draw(dirtyRect)
     }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .openHand)
+        addCursorRect(bounds, cursor: .pointingHand)
     }
 }
 

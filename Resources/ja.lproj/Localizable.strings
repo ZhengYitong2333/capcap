@@ -64,7 +64,7 @@
 "pinFromClipboardTextHint" = "クリップボードのテキストをピン留めしました。ダブルクリックで編集";
 "pinToolbarClose" = "ピン留め画像を閉じる";
 "pinToolbarCopy" = "ピン留め画像をコピー";
-"pinToolbarDrag" = "ピン留め画像をドラッグ";
+"pinResetZoom" = "ズームをリセット";
 "pinToolbarEdit" = "ピン留め画像を編集";
 "pinToolbarEditText" = "テキストを編集";
 
@@ -168,12 +168,14 @@
 "historyPreviewQRCodeTitle" = "テキストのQRコード";
 "historyPanelCopyHint" = "クリックでコピー";
 "historyPanelCopyDragHint" = "クリックでコピー · アプリへドラッグ";
+"historyPanelImageHint" = "クリックでコピー · ダブルクリックで固定 · アプリへドラッグ";
 "historyPanelCopyMarkdownLink" = "MD リンクをコピー";
 "historyPanelCopyPlainLink" = "通常リンクをコピー";
 "historyPanelEmpty" = "履歴がありません";
 "historyPanelShortcutGuide" = "キーボードショートカット";
 "historyPanelShortcutGuideHide" = "履歴に戻る";
 "historyPanelShortcutKeyClick" = "クリック";
+"historyPanelShortcutKeyDoubleClick" = "ダブルクリック";
 "historyPanelShortcutKeyDrag" = "ドラッグ";
 "historyPanelShortcutKeySpace" = "スペース";
 "historyPanelShortcutSearch" = "検索を開始または終了";
