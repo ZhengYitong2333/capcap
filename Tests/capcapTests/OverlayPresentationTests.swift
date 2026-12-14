@@ -753,6 +753,12 @@ final class OverlayPresentationTests: XCTestCase {
         chip.close()
     }
 
+    private func pointerDisplayID() throws -> CGDirectDisplayID {
+        let pointer = NSEvent.mouseLocation
+        let screen = try XCTUnwrap(NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main)
+        return try XCTUnwrap(screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID)
+    }
+
     func testEventTrackingCaptureWaitsForSnapshotBeforeDismissingPopup() throws {
         _ = NSApplication.shared
         let provider = ControlledScreenSnapshotProvider()
@@ -769,19 +775,24 @@ final class OverlayPresentationTests: XCTestCase {
             onComplete: { _ in }
         )
 
+        let displayID = try pointerDisplayID()
         controller.activate()
-
+        defer { controller.cancel() }
+        XCTAssertTrue(provider.targets.contains { $0.displayID == displayID })
+        let other = provider.targets.first { $0.displayID != displayID }
+        if let other {
+            provider.emit(.image(displayID: other.displayID, image: makeImage()))
+            drainMainRunLoop()
+        }
         XCTAssertFalse(controller.isOverlayPresented)
         XCTAssertEqual(dismissalCount, 0)
 
-        let displayID = try XCTUnwrap(provider.targets.first?.displayID)
         provider.emit(.image(displayID: displayID, image: makeImage()))
         drainMainRunLoop()
 
         XCTAssertEqual(dismissalCount, 1)
         XCTAssertTrue(controller.isOverlayPresented)
-        XCTAssertEqual(controller.appliedSnapshotCount, 1)
-        controller.cancel()
+        XCTAssertEqual(controller.appliedSnapshotCount, other == nil ? 1 : 2)
     }
 
     func testApplicationModalCaptureWaitsForSnapshotBeforeAbortingModal() throws {
@@ -813,12 +824,12 @@ final class OverlayPresentationTests: XCTestCase {
             modalWindow.close()
         }
 
+        let displayID = try pointerDisplayID()
         controller.activate()
-
+        XCTAssertTrue(provider.targets.contains { $0.displayID == displayID })
         XCTAssertFalse(controller.isOverlayPresented)
         XCTAssertNil(dismissedModalWindow)
 
-        let displayID = try XCTUnwrap(provider.targets.first?.displayID)
         provider.emit(.image(displayID: displayID, image: makeImage()))
         drainMainRunLoop()
 
